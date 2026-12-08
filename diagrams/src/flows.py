@@ -51,8 +51,8 @@ NORMAL = Diagram(
                 Msg("W", "W", "breaker counts failure · full-jitter backoff\nwhile OPEN: no attempts burned · pause() at 2,000\nbacklog stays in Kafka retention (bounded)"),
             )),
             ("400 · 422 contract error (deterministic)", (
-                Msg("P", "W", "422 · PARAM_TYPE_INVALID", "fail"),
-                Msg("W", "DB", "E1 REJECTED · C123 PARKED · DLQ · outbox (as in the poison flow)", "park"),
+                Msg("P", "W", "422 · request refused by provider", "fail"),
+                Msg("W", "DB", "E1 REJECTED (PROVIDER_REJECTED) · C123 PARKED · DLQ · outbox\nas in the poison flow", "park"),
             )),
         )),
         Msg("RT", "CRM", "consume result · reconcile contact history", "result"),

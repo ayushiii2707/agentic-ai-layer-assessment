@@ -33,8 +33,8 @@ sequenceDiagram
     P->>W: 503 / timeout
     W->>W: breaker counts failure · full-jitter backoff<br/>while OPEN: no attempts burned · pause() at 2,000<br/>backlog stays in Kafka retention (bounded)
   else 400 · 422 contract error (deterministic)
-    P->>W: 422 · PARAM_TYPE_INVALID
-    W->>DB: E1 REJECTED · C123 PARKED · DLQ · outbox (as in the poison flow)
+    P->>W: 422 · request refused by provider
+    W->>DB: E1 REJECTED (PROVIDER_REJECTED) · C123 PARKED · DLQ · outbox<br/>as in the poison flow
   end
   RT->>CRM: consume result · reconcile contact history
   Note over W: next C123 event is dispatched only after<br/>E1 reaches a terminal state: per-customer order
