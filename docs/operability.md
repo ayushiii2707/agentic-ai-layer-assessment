@@ -84,6 +84,7 @@ Cause-based alerts, each with a runbook below:
 | Event id reused | `adapter_event_id_conflicts_total` above zero: the CRM sent different content under an id already seen | Ticket to the CRM team, with the event ids from the audit log |
 | Outcome unknown | any `FAILED` with `OUTCOME_UNKNOWN` | Ticket: check the provider's delivery report, then skip or re-send |
 | Consent cache stale | `consent.changed` not consumed for 5 minutes | Page; marketing already fails closed |
+| Runaway customer | one customer above 10 events/s for 5 minutes (ADR-0004) | Ticket to the CRM team: likely an event loop |
 | Tenant over quota | tenant ingress above 70 % of its quota for 15 minutes (A1) | Ticket to the tenant's owner |
 
 ## Diagnosis

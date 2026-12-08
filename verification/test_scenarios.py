@@ -197,6 +197,23 @@ class RelayStopped(Base):
         self.assert_invariants(s, evs)
 
 
+class HotCustomer(Base):
+    """A CRM loop floods one customer; its partition neighbours keep their latency."""
+
+    def test_one_customer_flood_is_bounded_and_ordered(self):
+        s = Sim()
+        flood = [event(f"F{i}", "T-H", "K-HOT", i + 1, i) for i in range(600)]          # 1,000/s, one key
+        others = background(2_000, 0, 200, tenants=10, prefix="N")
+        s.publish(flood + others)
+        s.run(400_000)
+        self.assertGreater(s.metrics["redirected_to_deferred"], 0, "the flood leaves memory")
+        self.assertLessEqual(max(w.max_buffered for w in s.workers), s.cfg.buffer_cap)
+        lat = sorted(l for t, l in s.latencies if t != "T-H")
+        self.assertLess(lat[int(0.99 * len(lat))], 2_000, "neighbours unaffected")
+        self.assertEqual([seq for seq, _, _ in s.provider.sent["K-HOT"]], list(range(1, 601)))
+        self.assert_invariants(s, flood + others)
+
+
 class TenantWideFault(Base):
     """A tenant's template is withdrawn: every one of its events fails validation the same way."""
 

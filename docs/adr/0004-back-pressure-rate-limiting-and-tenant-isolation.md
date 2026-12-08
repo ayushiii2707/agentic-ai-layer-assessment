@@ -72,6 +72,13 @@ that:
 - A separate consumer group drains the deferred lane through the same limiter.
 - The deferred topic has the same retention bound, so the backlog moves from one bounded log to
   another bounded log.
+- **One hot customer is bounded by the same rule.** A customer can send at most one event at a
+  time, about 5 per second at 200 ms latency, so a CRM loop that emits thousands of events for one
+  customer queues them all on that one key. Because the customer belongs to a tenant, the 400 cap
+  applies: past it, the customer's later events wait on the deferred lane in order instead of in
+  memory, and other customers in the partition are unaffected. A per-customer rate above
+  10 events per second for 5 minutes raises a ticket, because no real contact pattern looks like
+  that.
 - During a **global** outage (≥ 50 % of breakers open) redirecting is pointless. Workers simply
   pause, and the backlog stays in the input topic.
 
