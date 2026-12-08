@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1010" width="1400" height="1010" role="img" aria-labelledby="t d">
+  <title id="t">Order-Preserving Event Adapter: component view</title>
+  <desc id="d">The CRM publishes to Kafka; the adapter consumes with per-customer ordering, validates, routes by customer state, checks consent, throttles per tenant and calls the provider; results go through a transactional outbox and CDC back to Kafka. Operators resolve parked customers through an audited API, assisted by a read-only remediation assistant.</desc>
+  <defs>
+    <marker id="a-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#2563eb"/></marker>
+    <marker id="a-amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d97706"/></marker>
+    <marker id="a-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#059669"/></marker>
+    <marker id="a-gray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+    <marker id="a-violet" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7c3aed"/></marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .title { font-size: 22px; font-weight: 700; }
+      .subtitle { font-size: 13px; fill: #475569; }
+      .zone { fill: #f8fafc; stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 6 5; }
+      .zl { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; fill: #475569; }
+      .box { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2; }
+      .ext { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.2; }
+      .stage { fill: #eff6ff; stroke: #93c5fd; stroke-width: 1.2; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.2; }
+      .callout { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.2; }
+      .opsbox { fill: #f5f3ff; stroke: #c4b5fd; stroke-width: 1.2; }
+      .h { font-size: 13px; font-weight: 650; }
+      .s { font-size: 11px; fill: #475569; }
+      .mono { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; }
+      .badge { fill: #2563eb; }
+      .bn { font-size: 11px; font-weight: 700; fill: #ffffff; }
+      .lbl { font-size: 10.5px; fill: #334155; }
+      .muted { font-size: 10.5px; fill: #64748b; font-style: italic; }
+      .flow { stroke: #2563eb; stroke-width: 2; fill: none; }
+      .park { stroke: #d97706; stroke-width: 2; fill: none; stroke-dasharray: 6 4; }
+      .res { stroke: #059669; stroke-width: 2; fill: none; }
+      .ctl { stroke: #64748b; stroke-width: 1.5; fill: none; stroke-dasharray: 2 4; }
+      .reply { stroke: #64748b; stroke-width: 1.5; fill: none; stroke-dasharray: 5 4; }
+      .ops { stroke: #7c3aed; stroke-width: 1.8; fill: none; }
+      .opsdot { stroke: #7c3aed; stroke-width: 1.5; fill: none; stroke-dasharray: 2 4; }
+    </style>
+  </defs>
+
+  <rect width="1400" height="1010" fill="#ffffff"/>
+
+  <!-- Header -->
+  <text x="24" y="38" class="title">Order-Preserving Event Adapter · component view</text>
+  <text x="24" y="60" class="subtitle">Per-customer order · provider limit respected by construction · broker retention is the only large buffer</text>
+
+  <!-- Legend -->
+  <g transform="translate(790 24)">
+    <line x1="0" y1="10" x2="26" y2="10" class="flow" marker-end="url(#a-blue)"/><text x="34" y="14" class="lbl">live delivery path</text>
+    <line x1="160" y1="10" x2="186" y2="10" class="park" marker-end="url(#a-amber)"/><text x="194" y="14" class="lbl">park · defer · release</text>
+    <line x1="340" y1="10" x2="366" y2="10" class="res" marker-end="url(#a-green)"/><text x="374" y="14" class="lbl">result path</text>
+    <line x1="0" y1="32" x2="26" y2="32" class="ctl" marker-end="url(#a-gray)"/><text x="34" y="36" class="lbl">state · control</text>
+    <line x1="160" y1="32" x2="186" y2="32" class="ops" marker-end="url(#a-violet)"/><text x="194" y="36" class="lbl">operator plane (audited)</text>
+  </g>
+
+  <!-- Zones -->
+  <rect x="16" y="84" width="198" height="556" rx="10" class="zone"/>
+  <text x="28" y="104" class="zl">CRM DOMAIN</text>
+  <rect x="226" y="84" width="276" height="556" rx="10" class="zone"/>
+  <text x="238" y="104" class="zl">EVENT BACKBONE · MANAGED KAFKA</text>
+  <rect x="514" y="84" width="590" height="556" rx="10" class="zone"/>
+  <text x="526" y="104" class="zl">CONTACT ADAPTER · GKE AUTOPILOT · 3–12 PODS (HPA ON LAG SECONDS)</text>
+  <rect x="1116" y="84" width="268" height="556" rx="10" class="zone"/>
+  <text x="1128" y="104" class="zl">PROVIDER · INTERNET</text>
+  <rect x="514" y="656" width="590" height="148" rx="10" class="zone"/>
+  <text x="526" y="676" class="zl">ADAPTER STATE · CMEK</text>
+  <rect x="16" y="824" width="1088" height="168" rx="10" class="zone"/>
+  <text x="28" y="844" class="zl">OPERATOR PLANE</text>
+
+  <!-- CRM -->
+  <rect x="32" y="124" width="166" height="96" rx="8" class="ext"/>
+  <text x="46" y="150" class="h">CRM</text>
+  <text x="46" y="170" class="s">publishes contact events</text>
+  <text x="46" y="186" class="s">and consent changes</text>
+  <text x="46" y="202" class="s">key = tenant:customer</text>
+
+  <rect x="32" y="452" width="166" height="80" rx="8" class="ext"/>
+  <text x="46" y="478" class="h">CRM reconciliation</text>
+  <text x="46" y="498" class="s">consumes delivery results</text>
+  <text x="46" y="514" class="s">per customer, in order</text>
+  <text x="28" y="624" class="muted">out of scope: CRM, AI application</text>
+
+  <!-- Topics -->
+  <g>
+    <rect x="242" y="124" width="244" height="70" rx="8" class="box"/><rect x="242" y="124" width="5" height="70" rx="2" fill="#0ea5e9"/>
+    <text x="258" y="146" class="mono">crm.contact.requested.v1</text>
+    <text x="258" y="166" class="s">48 partitions · RF 3 · 7 d retention</text>
+    <text x="258" y="182" class="s">30-min outage ≈ 1.8 M events ≈ 2.7 GB</text>
+
+    <rect x="242" y="214" width="244" height="70" rx="8" class="box"/><rect x="242" y="214" width="5" height="70" rx="2" fill="#d97706"/>
+    <text x="258" y="236" class="mono">adapter.contact.deferred.v1</text>
+    <text x="258" y="256" class="s">hot tenants · released holds · replays</text>
+    <text x="258" y="272" class="s">same key · same retention bound</text>
+
+    <rect x="242" y="304" width="244" height="70" rx="8" class="box"/><rect x="242" y="304" width="5" height="70" rx="2" fill="#64748b"/>
+    <text x="258" y="326" class="mono">crm.consent.changed.v1</text>
+    <text x="258" y="346" class="s">compacted · latest consent per</text>
+    <text x="258" y="362" class="s">customer × channel × purpose</text>
+
+    <rect x="242" y="452" width="244" height="70" rx="8" class="box"/><rect x="242" y="452" width="5" height="70" rx="2" fill="#059669"/>
+    <text x="258" y="474" class="mono">adapter.contact.delivery-result.v1</text>
+    <text x="258" y="494" class="s">one event per status transition</text>
+    <text x="258" y="510" class="s">exactly one terminal per event · 30 d</text>
+  </g>
+
+  <!-- Pipeline stages -->
+  <g>
+    <rect x="534" y="118" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="142" r="11" class="badge"/><text x="552" y="146" text-anchor="middle" class="bn">1</text>
+    <text x="572" y="138" class="h">Key-ordered consumer</text><text x="572" y="155" class="s">1 in flight per customer · pause() at 2,000</text>
+    <rect x="534" y="176" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="200" r="11" class="badge"/><text x="552" y="204" text-anchor="middle" class="bn">2</text>
+    <text x="572" y="196" class="h">Dedup + sequence guard</text><text x="572" y="213" class="s">event-id ledger · stale and gap detection</text>
+    <rect x="534" y="234" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="258" r="11" class="badge"/><text x="552" y="262" text-anchor="middle" class="bn">3</text>
+    <text x="572" y="254" class="h">Route by customer state</text><text x="572" y="271" class="s">PARKED hold · DEFERRED lane · ACTIVE on</text>
+    <rect x="534" y="292" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="316" r="11" class="badge"/><text x="552" y="320" text-anchor="middle" class="bn">4</text>
+    <text x="572" y="312" class="h">Validate + transform</text><text x="572" y="329" class="s">schema · template registry · tenant binding</text>
+    <rect x="534" y="350" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="374" r="11" class="badge"/><text x="552" y="378" text-anchor="middle" class="bn">5</text>
+    <text x="572" y="370" class="h">Consent + expiry gate</text><text x="572" y="387" class="s">live consent wins · quiet hours · expiresAt</text>
+    <rect x="534" y="408" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="432" r="11" class="badge"/><text x="552" y="436" text-anchor="middle" class="bn">6</text>
+    <text x="572" y="428" class="h">Throttle</text><text x="572" y="445" class="s">GCRA 90 req/s + burst 10 · AIMD · breaker</text>
+    <rect x="534" y="466" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="490" r="11" class="badge"/><text x="552" y="494" text-anchor="middle" class="bn">7</text>
+    <text x="572" y="486" class="h">Deliver</text><text x="572" y="503" class="s">OAuth · Idempotency-Key · full-jitter retry</text>
+    <rect x="534" y="524" width="312" height="48" rx="8" class="stage"/><circle cx="552" cy="548" r="11" class="badge"/><text x="552" y="552" text-anchor="middle" class="bn">8</text>
+    <text x="572" y="544" class="h">Record outcome</text><text x="572" y="561" class="s">every outcome · ledger + outbox, one txn</text>
+    <path d="M690 166V176M690 224V234M690 282V292M690 340V350M690 398V408M690 456V466M690 514V524" class="flow" stroke-width="1.5"/>
+  </g>
+
+  <!-- Control loops -->
+  <rect x="866" y="118" width="222" height="232" rx="8" class="panel"/>
+  <text x="880" y="142" class="h">Self-regulating control loops</text>
+  <g class="s">
+    <circle cx="884" cy="162" r="3.5" fill="#2563eb"/><text x="894" y="166" class="s">GCRA limiter per tenant (Redis)</text>
+    <circle cx="884" cy="188" r="3.5" fill="#2563eb"/><text x="894" y="192" class="s">AIMD concurrency ≤ 100 / tenant</text>
+    <circle cx="884" cy="214" r="3.5" fill="#2563eb"/><text x="894" y="218" class="s">Circuit breaker per tenant</text>
+    <circle cx="884" cy="240" r="3.5" fill="#2563eb"/><text x="894" y="244" class="s">pause() / resume() back-pressure</text>
+    <circle cx="884" cy="266" r="3.5" fill="#d97706"/><text x="894" y="270" class="s">Deferred lane at 400 / tenant</text>
+    <circle cx="884" cy="292" r="3.5" fill="#d97706"/><text x="894" y="296" class="s">Park on deterministic failure</text>
+    <circle cx="884" cy="318" r="3.5" fill="#059669"/><text x="894" y="322" class="s">Drain priority: transactional first</text>
+  </g>
+
+  <!-- Mandatory scenario callout -->
+  <rect x="866" y="366" width="222" height="84" rx="8" class="callout"/>
+  <text x="880" y="388" class="h">Mandatory scenario</text>
+  <text x="880" y="406" class="s">E2 invalid → REJECTED, C123 parked</text>
+  <text x="880" y="422" class="s">E3 HELD behind E2, in order</text>
+  <text x="880" y="438" class="s">20,000 others keep flowing</text>
+
+  <!-- Provider -->
+  <rect x="1132" y="420" width="236" height="150" rx="8" class="ext"/>
+  <text x="1148" y="448" class="h">Messaging provider API</text>
+  <text x="1148" y="470" class="s">100 req/s per tenant</text>
+  <text x="1148" y="488" class="s">429 Retry-After · 5xx</text>
+  <text x="1148" y="506" class="s">outage ≤ 30 min</text>
+  <text x="1148" y="524" class="s">Idempotency-Key honoured ≥ 24 h</text>
+  <text x="1128" y="624" class="muted">out of scope: provider platform</text>
+
+  <!-- State -->
+  <rect x="530" y="684" width="300" height="96" rx="8" class="box"/>
+  <text x="544" y="708" class="h">Cloud SQL for PostgreSQL · HA</text>
+  <text x="544" y="728" class="s">delivery_ledger · customer_state</text>
+  <text x="544" y="744" class="s">parked_event · dlq · outbox · audit_log</text>
+  <text x="544" y="760" class="s">dedup horizon 8 d &gt; retention 7 d</text>
+  <rect x="842" y="684" width="124" height="96" rx="8" class="box"/>
+  <text x="854" y="708" class="h">Memorystore</text>
+  <text x="854" y="728" class="s">GCRA buckets</text>
+  <text x="854" y="744" class="s">not_before</text>
+  <text x="854" y="760" class="s">consent cache</text>
+  <rect x="978" y="684" width="112" height="96" rx="8" class="box"/>
+  <text x="990" y="708" class="h">Secret Mgr</text>
+  <text x="990" y="728" class="s">+ Cloud KMS</text>
+  <text x="990" y="744" class="s">per-tenant OAuth</text>
+  <text x="990" y="760" class="s">CMEK keys</text>
+
+  <!-- Operator plane -->
+  <rect x="32" y="850" width="166" height="96" rx="8" class="opsbox"/>
+  <text x="46" y="874" class="h">Operator</text>
+  <text x="46" y="894" class="s">on-call engineer</text>
+  <text x="46" y="910" class="s">reviews and approves</text>
+  <rect x="242" y="850" width="260" height="96" rx="8" class="opsbox"/>
+  <text x="256" y="874" class="h">Remediation assistant</text>
+  <text x="256" y="894" class="s">LLM gateway · read-only tools</text>
+  <text x="256" y="910" class="s">redacted DLQ record → proposal</text>
+  <text x="256" y="926" class="s">no write access · cohort grouping</text>
+  <rect x="530" y="850" width="300" height="96" rx="8" class="opsbox"/>
+  <text x="544" y="874" class="h">Operator API · IAP · RBAC</text>
+  <text x="544" y="894" class="s">skip · fix · release · replay</text>
+  <text x="544" y="910" class="s">dry run by default · four-eyes &gt; 100</text>
+  <text x="544" y="926" class="s">append-only audit log</text>
+  <rect x="842" y="850" width="248" height="96" rx="8" class="box"/>
+  <text x="856" y="874" class="h">OpenTelemetry</text>
+  <text x="856" y="894" class="s">Cloud Monitoring · Trace · Logging</text>
+  <text x="856" y="910" class="s">lag seconds · 429 · breaker state</text>
+  <text x="856" y="926" class="s">parked · DLQ · burn-rate alerts</text>
+
+  <!-- Flows: input -->
+  <path d="M198 136H240" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M198 200H220V339H240" class="ctl" marker-end="url(#a-gray)"/>
+  <path d="M486 136H532" class="flow" marker-end="url(#a-blue)"/>
+  <path d="M486 228H508V158H532" class="park" marker-end="url(#a-amber)"/>
+  <path d="M534 266H488" class="park" marker-end="url(#a-amber)"/>
+  <path d="M486 362H516V380H532" class="ctl" marker-end="url(#a-gray)"/>
+
+  <!-- Flows: provider -->
+  <path d="M846 482H1130" class="flow" marker-end="url(#a-blue)"/>
+  <text x="866" y="474" class="lbl">HTTPS POST · Idempotency-Key · traceparent</text>
+  <path d="M1132 500H848" class="reply" marker-end="url(#a-gray)"/>
+  <text x="866" y="518" class="lbl">202 · 429 Retry-After · 5xx · timeout</text>
+  <text x="866" y="536" class="muted">egress via Cloud NAT static IP</text>
+
+  <!-- Flows: state -->
+  <path d="M846 440H856V682" class="ctl" marker-end="url(#a-gray)"/>
+  <text x="864" y="600" class="lbl">take(tenant)</text>
+  <text x="864" y="614" class="lbl">consent lookup</text>
+  <path d="M690 572V682" class="flow" marker-end="url(#a-blue)"/>
+
+  <!-- Flows: results -->
+  <path d="M530 732H364V524" class="res" marker-end="url(#a-green)"/>
+  <text x="372" y="596" class="lbl">Debezium CDC (outbox)</text>
+  <text x="372" y="610" class="lbl">→ results, releases</text>
+  <path d="M242 487H200" class="res" marker-end="url(#a-green)"/>
+
+  <!-- Flows: operator plane -->
+  <path d="M242 890H200" class="ops" marker-end="url(#a-violet)"/>
+  <text x="206" y="882" class="lbl">proposal</text>
+  <path d="M115 946V966H680V948" class="ops" marker-end="url(#a-violet)"/>
+  <text x="300" y="982" class="lbl">approve / edit / reject: only an approval calls the API</text>
+  <path d="M262 522V848" class="opsdot" marker-end="url(#a-violet)"/>
+  <text x="270" y="690" class="lbl">REJECTED result</text>
+  <text x="270" y="704" class="lbl">triggers triage</text>
+  <path d="M440 850V816H600V782" class="opsdot" marker-end="url(#a-violet)"/>
+  <text x="448" y="810" class="lbl">reads redacted DLQ</text>
+  <path d="M680 850V782" class="ops" marker-end="url(#a-violet)"/>
+  <text x="688" y="818" class="lbl">skip · fix · release → deferred lane</text>
+</svg>
