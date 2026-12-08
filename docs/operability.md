@@ -12,7 +12,7 @@ The adapter makes two kinds of promise, so it is measured in two ways.
 
 | Invariant | How it is checked in production |
 |-----------|---------------------------------|
-| Per-customer order | An *order checker* consumes the result topic and asserts that each customer's `ACCEPTED` sequences only increase (`FORCE_RESEND` replays are recognised by `data.adapter.replayId` and excluded). |
+| Per-customer order | An *order checker* consumes the result topic and asserts that each customer's `ACCEPTED` sequences only increase, for tenants with the `STRICT` policy. Two cases are out of order by design and excluded: `FORCE_RESEND` replays (their `data.adapter.replayId` resolves to that mode in the audit log), and fixes for `INDEPENDENT` tenants, whose events are declared independent (A5). |
 | No duplicate message | Two `ACCEPTED` results with different `providerMessageId` for one `(eventId, revision)`. Idempotent replays by the provider are expected and counted separately. |
 | Provider limit respected | Any `429` means the limiter and the provider disagree. A rate above 0.1 % of calls for 5 minutes pages. |
 | Nothing unaccounted | A *reconciler* compares event ids on the input topic with the ledger every 5 minutes. An event older than 15 minutes with no ledger row pages. |
