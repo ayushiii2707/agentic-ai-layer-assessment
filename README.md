@@ -26,11 +26,32 @@ delivers and publishes a reliable delivery result, **without ever blocking unrel
    and a remediation assistant proposes fixes that a human approves
    ([ADR-0006](docs/adr/0006-replay-operator-controls-and-remediation-assistant.md)).
 
+## Submission at a glance
+
+| The brief asks for | Where it is |
+|--------------------|-------------|
+| Explanation, at most two pages: ordering, scaling, recovery | [`docs/design.md`](docs/design.md), printed as [`docs/design.pdf`](docs/design.pdf) |
+| One component diagram | [`diagrams/component.svg`](diagrams/component.svg) |
+| Normal-flow and poison-message sequences | [`diagrams/normal-flow.svg`](diagrams/normal-flow.svg), [`diagrams/poison-message.svg`](diagrams/poison-message.svg) |
+| Sample input and output JSON | [`contracts/examples/`](contracts/examples) (the C123 story) |
+| Envelope, result event, identifiers, versioning | [`contracts/`](contracts/README.md) |
+| Partitioning, concurrency, dedup, retries, rate limiting, DLQ, poison, replay | [ADR-0001 to ADR-0006](docs/adr/README.md) |
+| Observability | [`docs/operability.md`](docs/operability.md) |
+| Assumptions that change correctness or capacity | [`docs/assumptions.md`](docs/assumptions.md), with the arithmetic in [`docs/capacity.md`](docs/capacity.md) |
+| Security | [ADR-0005](docs/adr/0005-consent-security-and-data-protection.md) and [`docs/security-compliance.md`](docs/security-compliance.md) |
+
+Everything above, with the diagrams and sample JSON as appendices, is also in one file:
+[`docs/submission.pdf`](docs/submission.pdf).
+
 ## Repository map
 
 | Path | Contents |
 |------|----------|
 | [`docs/assumptions.md`](docs/assumptions.md) | Assumptions that change correctness or capacity, each with its detection guard |
+| [`docs/design.md`](docs/design.md) | The two-page design explanation |
+| [`docs/capacity.md`](docs/capacity.md) | Capacity model; every figure computed and tested |
+| [`docs/operability.md`](docs/operability.md) | SLOs, invariant checks, metrics, alerts, diagnosis and runbooks |
+| [`docs/security-compliance.md`](docs/security-compliance.md) | Data inventory, threat model and legal duties mapped to controls |
 | [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records |
 | [`contracts/`](contracts/README.md) | Input envelope and result event schemas, C123 examples, AsyncAPI and operator OpenAPI |
 | [`diagrams/`](diagrams/README.md) | Component view, normal-flow and poison-message sequences |
@@ -41,6 +62,7 @@ delivers and publishes a reliable delivery result, **without ever blocking unrel
 ```bash
 make install   # jsonschema, PyYAML
 make test      # contracts, diagrams and verification suites; CI runs the same on every pull request
+make pdf       # rebuild docs/design.pdf and docs/submission.pdf (needs Chrome or Chromium)
 ```
 
 ## Scope
