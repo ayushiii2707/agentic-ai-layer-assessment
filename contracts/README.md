@@ -61,7 +61,7 @@ compliance need:
 | `SUPPRESSED` | ✓ | continues | Consent denied or withdrawn (live cache or snapshot) |
 | `EXPIRED` | ✓ | continues | `expiresAt` passed while waiting (outage, quiet hours, parking) |
 | `SKIPPED` | ✓ | continues | A held event the operator discarded (`OPERATOR_SKIPPED`), or a stale re-emit (`STALE_SEQUENCE`) |
-| `FAILED` | ✓ | **parked** | Transient errors outlasted 5 attempts while the breaker was *closed* (outage time is not counted) |
+| `FAILED` | ✓ | **parked** | Transient errors outlasted 5 attempts while the breaker was *closed* (outage time is not counted), or an unanswered attempt is too old to retry safely |
 
 `ACCEPTED` means the provider **accepted the request**, not that the handset received it. Delivery
 receipts (delivered, read, undeliverable) arrive later through provider webhooks, which belong to
@@ -85,6 +85,7 @@ in the audit log. A `fix` is a new revision, so it gets its own terminal result.
 | `RECIPIENT_ADDRESS_INVALID` | VALIDATION | no | park |
 | `PROVIDER_REJECTED` | PROVIDER | no | park (`400`/`422`) |
 | `RETRIES_EXHAUSTED` | TRANSIENT | no | `FAILED`, park |
+| `OUTCOME_UNKNOWN` | PROVIDER | no | `FAILED`, park: an attempt got no response over 20 h ago, so the provider may have forgotten its idempotency key; an operator decides |
 | `CUSTOMER_PARKED` | ORDERING | yes | `HELD` behind `blockedBy` |
 | `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its 1,000 cap; CRM may republish later |
 | `CONSENT_NOT_GRANTED` | CONSENT | no | `SUPPRESSED` |

@@ -196,6 +196,34 @@ class RelayStopped(Base):
         self.assert_invariants(s, evs)
 
 
+class LostResponses(Base):
+    """Calls time out, then an outage outlasts the provider's idempotency window (A3)."""
+
+    @staticmethod
+    def scenario(resend_cutoff_ms):
+        cfg = Config(idempotency_window_ms=5_000, resend_cutoff_ms=resend_cutoff_ms, max_attempts=50)
+        s = Sim(cfg)
+        s.provider.timeouts.append((1_000, 1_500))      # delivered, responses lost
+        s.provider.outages.append((1_500, 9_000))       # retries wait past the 5 s window
+        evs = [event(f"L{i}", "T-1", f"L-cust-{i}", 1, 1_000 + 10 * i) for i in range(40)]
+        s.publish(evs)
+        s.run(200_000)
+        return s, evs
+
+    def test_unanswered_calls_are_not_retried_past_the_cutoff(self):
+        s, evs = self.scenario(resend_cutoff_ms=4_000)
+        unknown = [e for e in evs if s.ledger.status[(e["id"], 0)] == "FAILED"]
+        self.assertTrue(unknown, "some calls went unanswered")
+        self.assertEqual(s.metrics["outcome_unknown"], len(unknown))
+        self.assertTrue(all(e["customerId"] in s.keys.parked for e in unknown), "an operator decides")
+        self.assert_invariants(s, evs)
+
+    def test_without_the_cutoff_a_late_retry_duplicates(self):
+        s, _ = self.scenario(resend_cutoff_ms=10 ** 9)
+        sent = Counter(eid for log in s.provider.sent.values() for _, eid, _ in log)
+        self.assertTrue([e for e, n in sent.items() if n > 1], "the rule is what prevents this")
+
+
 class HotTenant(Base):
     """One tenant floods; other tenants keep their latency (deferred lane, per-tenant limits)."""
 

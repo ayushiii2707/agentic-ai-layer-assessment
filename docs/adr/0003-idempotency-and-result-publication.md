@@ -67,6 +67,22 @@ Every provider call sends `Idempotency-Key: <tenantId>:<eventId>:<revision>`. Th
 no PII. A retry after a crash between *sent* and *recorded* returns the provider's original
 response, so the message is never sent twice (A3).
 
+### An unanswered call is never re-sent after the key may have expired
+
+The key protects a retry only while the provider still remembers it: at least 24 h (A3). A call
+that ends without a response (a timeout or a reset connection) may or may not have been
+delivered, and an outage can keep its retries waiting for longer than that.
+
+- The ledger records `ambiguous_since` at the first unanswered attempt of each
+  `(eventId, revision)`. A definite answer (`429`, `5xx`) does not set it: the provider did not
+  process the request.
+- An event whose `ambiguous_since` is more than **20 h** old (the window less a 4 h margin for
+  clock and queueing error) is not retried. It ends `FAILED` with `OUTCOME_UNKNOWN`, and the
+  customer parks.
+- The operator checks the provider's delivery report, then either skips the event (it was
+  delivered) or re-sends it as a new revision (it was not). A duplicate is never risked without
+  a person deciding.
+
 ### `SENDING` is persisted before the HTTP call
 
 On recovery, a `SENDING` row is retried with the **same** key. Only a deliberate operator re-send

@@ -50,7 +50,7 @@
         "customerId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
         "revision": { "type": "integer", "minimum": 0 },
         "status": {
-          "description": "ACCEPTED: provider took the message. REJECTED: deterministic failure; customer parked (STRICT policy). HELD: waiting behind a parked event. SUPPRESSED: consent/policy; customer continues. EXPIRED: past expiresAt. SKIPPED: a held event discarded by an audited operator skip, or a stale re-emit. FAILED: transient errors outlasted the retry budget; customer parked.",
+          "description": "ACCEPTED: provider took the message. REJECTED: deterministic failure; customer parked (STRICT policy). HELD: waiting behind a parked event. SUPPRESSED: consent/policy; customer continues. EXPIRED: past expiresAt. SKIPPED: a held event discarded by an audited operator skip, or a stale re-emit. FAILED: transient errors outlasted the retry budget, or an unanswered attempt is too old to retry safely; customer parked.",
           "enum": ["ACCEPTED", "REJECTED", "HELD", "SUPPRESSED", "EXPIRED", "SKIPPED", "FAILED"]
         },
         "terminal": {

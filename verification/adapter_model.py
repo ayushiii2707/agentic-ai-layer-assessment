@@ -42,6 +42,8 @@ class Config:
     breaker_open_ms: tuple[int, int] = (2_000, 60_000)
     backoff_ms: tuple[int, int] = (200, 30_000)
     max_attempts: int = 5           # while the breaker is CLOSED; outage time is free
+    idempotency_window_ms: int = 24 * 3600_000   # A3: the provider remembers a key at least this long
+    resend_cutoff_ms: int = 20 * 3600_000        # ADR-0003: never retry an unanswered call after this
     global_degraded: float = 0.5    # share of open breakers at which redirecting stops
     latency_ms: tuple[int, int] = (100, 400)
 
@@ -185,6 +187,7 @@ class Ledger:
         self.status: dict[tuple[str, int], str] = {}
         self.attempts: dict[tuple[str, int], int] = defaultdict(int)
         self.payload_hash: dict[tuple[str, int], str] = {}
+        self.ambiguous_since: dict[tuple[str, int], int] = {}   # first unanswered attempt
         self.outbox: list[dict] = []
         self.audit: list[dict] = []
 
@@ -221,7 +224,8 @@ class ProviderStub:
         self.cfg = cfg
         self.window: dict[str, deque] = defaultdict(deque)
         self.outages: list[tuple[int, int]] = []
-        self.idem: dict[str, dict] = {}
+        self.idem: dict[str, tuple[int, dict]] = {}      # key -> (time first seen, response)
+        self.timeouts: list[tuple[int, int]] = []       # processed, but the response is lost
         self.sent: dict[str, list[tuple[int, str, int]]] = defaultdict(list)   # customer -> (seq, id, rev)
         self.accepted = 0
         self.idempotent_replays = 0
@@ -242,15 +246,21 @@ class ProviderStub:
         window.append(now)
         self.max_rate[tenant] = max(self.max_rate[tenant], len(window))
         idem_key = f"{tenant}:{env['id']}:{env['revision']}"
+        if idem_key in self.idem and now - self.idem[idem_key][0] > self.cfg.idempotency_window_ms:
+            del self.idem[idem_key]                     # the provider has forgotten the key
         if idem_key in self.idem:
             self.idempotent_replays += 1
-            return {**self.idem[idem_key], "idempotent_replay": True}
-        if env["id"] in self.reject_ids:
+            resp = {**self.idem[idem_key][1], "idempotent_replay": True}
+        elif env["id"] in self.reject_ids:
             return {"status": 422}
-        self.accepted += 1
-        self.idem[idem_key] = {"status": 202, "message_id": f"pm_{self.accepted:07d}"}
-        self.sent[env["customerId"]].append((env["sequence"], env["id"], env["revision"]))
-        return self.idem[idem_key]
+        else:
+            self.accepted += 1
+            resp = {"status": 202, "message_id": f"pm_{self.accepted:07d}"}
+            self.idem[idem_key] = (now, resp)
+            self.sent[env["customerId"]].append((env["sequence"], env["id"], env["revision"]))
+        if any(start <= now < end for start, end in self.timeouts):
+            return {"status": None}                     # delivered, but the adapter never hears
+        return resp
 
 
 # --------------------------------------------------------------------------- worker
@@ -454,6 +464,15 @@ class PartitionWorker:
                     self._pop_head(cust)
                     self._finish(it, "EXPIRED", now, "TTL_EXCEEDED")
                     continue
+                unanswered = s.ledger.ambiguous_since.get(key_of(env))
+                if unanswered is not None and now - unanswered > s.cfg.resend_cutoff_ms:
+                    self._pop_head(cust)                            # the key may have expired (A3)
+                    s.metrics["outcome_unknown"] += 1
+                    if self.deferred_lane:
+                        s.keys.deferred[cust] -= 1
+                    self._park(it, "FAILED", "OUTCOME_UNKNOWN", now)
+                    self.done.add(it.offset)
+                    continue
                 if not s.breaker.allow(tenant, now):                # stage 6
                     break
                 if not s.buckets.take(tenant, now):
@@ -486,7 +505,7 @@ class PartitionWorker:
             s.metrics["http_429"] += 1
             s.buckets.not_before[tenant] = max(s.buckets.not_before[tenant], now + resp["retry_after_ms"])
             heapq.heappush(self.waiting, (now + resp["retry_after_ms"], cust))
-        elif 400 <= code < 500:
+        elif code is not None and 400 <= code < 500:
             self._pop_head(cust)
             if self.deferred_lane:
                 s.keys.deferred[cust] -= 1
@@ -494,8 +513,12 @@ class PartitionWorker:
             self.done.add(it.offset)
             self._mark_ready(cust)
         else:
-            s.metrics["http_5xx"] += 1
             k = key_of(env)
+            if code is None:                       # timeout: the provider may have processed it
+                s.metrics["timeouts"] += 1
+                s.ledger.ambiguous_since.setdefault(k, now)
+            else:
+                s.metrics["http_5xx"] += 1
             s.breaker.failure(tenant, now)
             if s.breaker.state[tenant] != "CLOSED":
                 s.ledger.attempts[k] -= 1          # outage time (incl. the call that trips it) burns nothing
