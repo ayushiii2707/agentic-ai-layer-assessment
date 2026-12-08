@@ -1,0 +1,132 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.example.com/crm/contact-requested/1.2.0",
+  "title": "ContactRequested v1 (input envelope)",
+  "description": "CloudEvents 1.0 envelope published by the CRM on topic crm.contact.requested.v1 with record key `tenantId:customerId`. Major version lives in `type` (…v1); minor/patch in `dataschema`. The subject registry enforces BACKWARD_TRANSITIVE compatibility within v1.",
+  "type": "object",
+  "required": ["specversion", "id", "source", "type", "subject", "time", "dataschema", "tenantid", "partitionkey", "sequence", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": {
+      "description": "Event id, unique per source. UUIDv7 (time-ordered). Primary dedup key.",
+      "$ref": "#/definitions/uuid"
+    },
+    "source": {
+      "description": "Publishing system and tenant, as a URI reference.",
+      "type": "string",
+      "pattern": "^//crm\\.example\\.com/tenants/[A-Za-z0-9-]{1,40}$"
+    },
+    "type": { "const": "com.example.crm.contact.requested.v1" },
+    "subject": {
+      "description": "Customer id within the tenant (pseudonymous CRM key, not a contact point).",
+      "$ref": "#/definitions/customerId"
+    },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "const": "application/json" },
+    "dataschema": {
+      "type": "string",
+      "pattern": "^https://schemas\\.example\\.com/crm/contact-requested/1\\.[0-9]+\\.[0-9]+$"
+    },
+    "tenantid": { "$ref": "#/definitions/tenantId" },
+    "partitionkey": {
+      "description": "CloudEvents Partitioning extension; equals the Kafka record key `tenantId:customerId`.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{1,40}:[A-Za-z0-9_-]{1,64}$"
+    },
+    "sequence": {
+      "description": "CloudEvents Sequence extension, zero-padded so it sorts lexicographically. Scoped per customer (subject), not per source: a documented deviation from the extension's default scope.",
+      "type": "string",
+      "pattern": "^[0-9]{12}$"
+    },
+    "correlationid": { "$ref": "#/definitions/uuid" },
+    "traceparent": {
+      "description": "W3C Trace Context (CloudEvents Distributed Tracing extension).",
+      "type": "string",
+      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    },
+    "replayid": {
+      "description": "Set only by the adapter's replay API; absent on CRM-published events.",
+      "type": "string",
+      "pattern": "^rpl_[A-Za-z0-9]{8,32}$"
+    },
+    "data": { "$ref": "#/definitions/contactRequest" }
+  },
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "tenantId": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,40}$" },
+    "customerId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "channel": { "enum": ["SMS", "WHATSAPP", "EMAIL"] },
+    "purpose": {
+      "description": "Drives consent scope (FCC 26-67 category-specific revocation; PECR marketing rules) and drain priority.",
+      "enum": ["TRANSACTIONAL", "INFORMATIONAL", "MARKETING"]
+    },
+    "contactRequest": {
+      "type": "object",
+      "required": ["customerId", "templateId", "templateVersion", "channel", "purpose", "parameters", "recipient", "consent", "expiresAt", "revision"],
+      "additionalProperties": false,
+      "properties": {
+        "customerId": { "$ref": "#/definitions/customerId" },
+        "templateId": { "type": "string", "pattern": "^tmpl_[a-z0-9_]{1,60}$" },
+        "templateVersion": { "type": "integer", "minimum": 1 },
+        "channel": { "$ref": "#/definitions/channel" },
+        "purpose": { "$ref": "#/definitions/purpose" },
+        "locale": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "parameters": {
+          "description": "Template placeholders. Values are rendered by the provider; never logged by the adapter. Required keys are checked semantically against the template registry, not here.",
+          "type": "object",
+          "maxProperties": 30,
+          "propertyNames": { "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,39}$" },
+          "additionalProperties": {
+            "type": ["string", "number", "boolean"],
+            "maxLength": 500
+          }
+        },
+        "recipient": {
+          "type": "object",
+          "required": ["address", "timeZone"],
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "description": "E.164 phone (SMS, WhatsApp) or RFC 5322 email. Sensitive: field-encrypted in the DLQ, HMAC-tokenised in logs.",
+              "type": "string",
+              "maxLength": 254,
+              "x-sensitivity": "PII"
+            },
+            "timeZone": {
+              "description": "IANA zone, used for quiet-hours enforcement.",
+              "type": "string",
+              "pattern": "^[A-Za-z_]+(/[A-Za-z_+-]+){0,2}$"
+            }
+          }
+        },
+        "consent": {
+          "description": "Snapshot at publish time. The adapter re-checks the live consent cache at send time; the most restrictive wins.",
+          "type": "object",
+          "required": ["status", "channel", "purpose", "capturedAt"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["GRANTED", "DENIED", "WITHDRAWN", "UNKNOWN"] },
+            "channel": { "$ref": "#/definitions/channel" },
+            "purpose": { "$ref": "#/definitions/purpose" },
+            "capturedAt": { "type": "string", "format": "date-time" },
+            "evidenceRef": { "type": "string", "pattern": "^cns_[A-Za-z0-9]{6,40}$" }
+          }
+        },
+        "expiresAt": {
+          "description": "After this instant the message is worthless; the adapter ends it as EXPIRED instead of sending late.",
+          "type": "string",
+          "format": "date-time"
+        },
+        "revision": {
+          "description": "0 when published by the CRM. Incremented only by an operator fix or forced re-send; part of the provider idempotency key.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

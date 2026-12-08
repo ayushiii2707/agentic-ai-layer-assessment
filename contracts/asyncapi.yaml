@@ -1,0 +1,212 @@
+asyncapi: 3.0.0
+info:
+  title: Order-Preserving Contact Event Adapter
+  version: 1.4.2
+  description: |
+    Event contracts of the adapter between the CRM and the external messaging provider.
+    Every topic is keyed `tenantId:customerId`, so one customer's events share a partition and stay ordered.
+    Envelopes are CloudEvents 1.0 (Kafka binary content mode in production: `ce_*` headers + JSON body;
+    the examples use structured mode for readability).
+  tags:
+    - name: input
+    - name: output
+    - name: internal
+
+defaultContentType: application/json
+
+servers:
+  production:
+    host: bootstrap.contact-adapter.europe-west2.managedkafka.example-project.cloud.goog:9092
+    protocol: kafka-secure
+    description: Google Cloud Managed Service for Apache Kafka (3 zones, RF 3, CMEK).
+    security:
+      - $ref: '#/components/securitySchemes/gcpIam'
+    bindings:
+      kafka:
+        schemaRegistryUrl: https://managedkafka.googleapis.com/v1/projects/example-project/locations/europe-west2/schemaRegistries/contact
+        schemaRegistryVendor: google
+
+channels:
+  contactRequested:
+    address: crm.contact.requested.v1
+    title: Contact requested (owned by the CRM)
+    messages:
+      contactRequested:
+        $ref: '#/components/messages/contactRequested'
+    bindings:
+      kafka:
+        topic: crm.contact.requested.v1
+        partitions: 48
+        replicas: 3
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 604800000        # 7 days: ~400x the 30-minute outage backlog
+          max.message.bytes: 65536
+          min.insync.replicas: 2
+
+  contactDeferred:
+    address: adapter.contact.deferred.v1
+    title: Deferred lane (owned by the adapter)
+    description: |
+      Ordered side lane for (a) customers of a tenant that is over quota or whose breaker is open,
+      (b) hold lists released after an operator resolves a parked customer, and (c) replays.
+      Once a customer is on this lane, all of its later events follow it until its count reaches zero.
+    messages:
+      contactRequested:
+        $ref: '#/components/messages/contactRequested'
+    bindings:
+      kafka:
+        topic: adapter.contact.deferred.v1
+        partitions: 48
+        replicas: 3
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 604800000
+          min.insync.replicas: 2
+
+  deliveryResult:
+    address: adapter.contact.delivery-result.v1
+    title: Delivery result (owned by the adapter)
+    description: One event per status transition, published from the transactional outbox via Debezium CDC.
+    messages:
+      deliveryResult:
+        $ref: '#/components/messages/deliveryResult'
+    bindings:
+      kafka:
+        topic: adapter.contact.delivery-result.v1
+        partitions: 48
+        replicas: 3
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 2592000000       # 30 days for CRM reconciliation
+          min.insync.replicas: 2
+
+  consentChanged:
+    address: crm.consent.changed.v1
+    title: Consent changed (owned by the CRM, consumed into the consent cache)
+    messages:
+      consentChanged:
+        $ref: '#/components/messages/consentChanged'
+    bindings:
+      kafka:
+        topic: crm.consent.changed.v1
+        topicConfiguration:
+          cleanup.policy: [compact]      # latest consent per tenant:customer:channel:purpose
+
+operations:
+  consumeContactRequested:
+    action: receive
+    channel:
+      $ref: '#/channels/contactRequested'
+    summary: Consume, dedup, validate, transform, throttle and deliver, preserving per-customer order.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          const: contact-adapter
+        clientId:
+          type: string
+          pattern: '^contact-adapter-[a-z0-9-]+$'
+
+  redirectToDeferred:
+    action: send
+    channel:
+      $ref: '#/channels/contactDeferred'
+    summary: Redirect a hot-tenant customer, release a hold list, or inject a replay, all in sequence order.
+
+  consumeContactDeferred:
+    action: receive
+    channel:
+      $ref: '#/channels/contactDeferred'
+    summary: Drain the deferred lane through the same limiter, consent and idempotency checks.
+    bindings:
+      kafka:
+        groupId:
+          type: string
+          const: contact-adapter-deferred
+
+  publishDeliveryResult:
+    action: send
+    channel:
+      $ref: '#/channels/deliveryResult'
+    summary: Publish exactly one terminal result per (eventId, revision), plus non-terminal HELD.
+
+  consumeConsentChanged:
+    action: receive
+    channel:
+      $ref: '#/channels/consentChanged'
+    summary: Keep the send-time consent cache current; a revocation beats any queued message.
+
+components:
+  securitySchemes:
+    gcpIam:
+      type: oauth2
+      description: >-
+        SASL/OAUTHBEARER with Google IAM tokens via GKE Workload Identity Federation (no service-account keys).
+        Kafka ACLs grant READ on input + consumer groups and READ/WRITE on adapter-owned topics only.
+      flows:
+        clientCredentials:
+          tokenUrl: https://oauth2.googleapis.com/token
+          availableScopes:
+            https://www.googleapis.com/auth/cloud-platform: Managed Kafka data plane
+
+  messages:
+    contactRequested:
+      name: ContactRequested
+      title: Contact requested v1
+      contentType: application/json
+      payload:
+        schemaFormat: application/schema+json;version=draft-07
+        schema:
+          $ref: './schemas/contact-requested.v1.schema.json'
+      bindings:
+        kafka:
+          key:
+            type: string
+            pattern: '^[A-Za-z0-9-]{1,40}:[A-Za-z0-9_-]{1,64}$'
+            description: tenantId:customerId
+      examples:
+        - name: c123-e1
+          summary: E1 for customer C123 (valid)
+          payload:
+            $ref: './examples/c123-e1.contact-requested.json'
+        - name: c123-e2-poison
+          summary: E2 for C123, missing the template's required `appointmentTime`
+          payload:
+            $ref: './examples/c123-e2.contact-requested.invalid.json'
+
+    deliveryResult:
+      name: DeliveryResult
+      title: Delivery result v1
+      contentType: application/json
+      payload:
+        schemaFormat: application/schema+json;version=draft-07
+        schema:
+          $ref: './schemas/delivery-result.v1.schema.json'
+      bindings:
+        kafka:
+          key:
+            type: string
+            description: tenantId:customerId
+      examples:
+        - name: c123-e2-rejected
+          payload:
+            $ref: './examples/c123-e2.result.rejected.json'
+        - name: c123-e3-held
+          payload:
+            $ref: './examples/c123-e3.result.held.json'
+
+    consentChanged:
+      name: ConsentChanged
+      title: Consent changed v1 (CRM-owned; shape shown for completeness)
+      contentType: application/json
+      payload:
+        type: object
+        required: [tenantId, customerId, channel, purpose, status, effectiveAt]
+        properties:
+          tenantId: { type: string }
+          customerId: { type: string }
+          channel: { type: string, enum: [SMS, WHATSAPP, EMAIL] }
+          purpose: { type: string, enum: [TRANSACTIONAL, INFORMATIONAL, MARKETING] }
+          status: { type: string, enum: [GRANTED, DENIED, WITHDRAWN] }
+          effectiveAt: { type: string, format: date-time }

@@ -1,0 +1,42 @@
+{
+  "specversion": "1.0",
+  "id": "0193a4f0-6b2c-7d10-9e01-0000000000e2",
+  "source": "//crm.example.com/tenants/T-042",
+  "type": "com.example.crm.contact.requested.v1",
+  "subject": "C123",
+  "time": "2026-12-08T10:15:41.006Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://schemas.example.com/crm/contact-requested/1.2.0",
+  "tenantid": "T-042",
+  "partitionkey": "T-042:C123",
+  "sequence": "000000000042",
+  "correlationid": "0193a4f0-6a00-7c00-8b00-00000000c123",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4722-00f067aa0ba902b2-01",
+  "data": {
+    "customerId": "C123",
+    "templateId": "tmpl_appt_reminder",
+    "templateVersion": 3,
+    "channel": "SMS",
+    "purpose": "TRANSACTIONAL",
+    "locale": "en-GB",
+    "parameters": {
+      "firstName": "Asha",
+      "clinicName": "Riverside",
+      "appointmentTime": "2026-12-09T10:15:00Z"
+    },
+    "recipient": {
+      "address": "+447700900123",
+      "timeZone": "Europe/London"
+    },
+    "consent": {
+      "status": "GRANTED",
+      "channel": "SMS",
+      "purpose": "TRANSACTIONAL",
+      "capturedAt": "2026-11-02T09:00:00Z",
+      "evidenceRef": "cns_8f2k1m9q"
+    },
+    "expiresAt": "2026-12-09T08:30:00Z",
+    "revision": 1
+  },
+  "replayid": "rpl_7Hq2Lx9P"
+}

@@ -1,0 +1,130 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://schemas.example.com/integration/delivery-result/1.0.0",
+  "title": "DeliveryResult v1 (output event)",
+  "description": "CloudEvents 1.0 event published by the adapter (via transactional outbox) on topic adapter.contact.delivery-result.v1, keyed `tenantId:customerId`, so results for one customer are ordered. One event per status transition; exactly one has terminal=true per (eventId, revision).",
+  "type": "object",
+  "required": ["specversion", "id", "source", "type", "subject", "time", "dataschema", "tenantid", "partitionkey", "sequence", "causationid", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": {
+      "description": "Deterministic: UUIDv5(namespace, eventId:status:revision). A replayed outbox row produces the same id, so consumers can dedup.",
+      "$ref": "#/definitions/uuid"
+    },
+    "source": { "const": "//integration.example.com/contact-adapter" },
+    "type": { "const": "com.example.integration.contact.delivery-result.v1" },
+    "subject": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "const": "application/json" },
+    "dataschema": {
+      "type": "string",
+      "pattern": "^https://schemas\\.example\\.com/integration/delivery-result/1\\.[0-9]+\\.[0-9]+$"
+    },
+    "tenantid": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,40}$" },
+    "partitionkey": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,40}:[A-Za-z0-9_-]{1,64}$" },
+    "sequence": {
+      "description": "Copied from the input event, so consumers can order results per customer.",
+      "type": "string",
+      "pattern": "^[0-9]{12}$"
+    },
+    "causationid": {
+      "description": "The input event id this result is about.",
+      "$ref": "#/definitions/uuid"
+    },
+    "correlationid": { "$ref": "#/definitions/uuid" },
+    "traceparent": { "type": "string", "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
+    "data": { "$ref": "#/definitions/result" }
+  },
+  "definitions": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "result": {
+      "type": "object",
+      "required": ["eventId", "customerId", "revision", "status", "terminal", "attempts", "adapter"],
+      "additionalProperties": false,
+      "properties": {
+        "eventId": { "$ref": "#/definitions/uuid" },
+        "customerId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "status": {
+          "description": "ACCEPTED: provider took the message. REJECTED: deterministic failure; customer parked (STRICT policy). HELD: waiting behind a parked event. SUPPRESSED: consent/policy; customer continues. EXPIRED: past expiresAt. SKIPPED: operator decision. FAILED: transient errors outlasted the retry budget; customer parked.",
+          "enum": ["ACCEPTED", "REJECTED", "HELD", "SUPPRESSED", "EXPIRED", "SKIPPED", "FAILED"]
+        },
+        "terminal": {
+          "description": "false only for HELD. A HELD event later gets exactly one terminal result.",
+          "type": "boolean"
+        },
+        "reason": { "$ref": "#/definitions/reason" },
+        "blockedBy": {
+          "description": "For HELD: the event id that parked this customer.",
+          "$ref": "#/definitions/uuid"
+        },
+        "provider": {
+          "type": "object",
+          "required": ["httpStatus"],
+          "additionalProperties": false,
+          "properties": {
+            "messageId": { "type": "string", "maxLength": 128 },
+            "httpStatus": { "type": "integer", "minimum": 100, "maximum": 599 },
+            "idempotentReplay": {
+              "description": "true when the provider returned the original response for a repeated Idempotency-Key (crash recovery).",
+              "type": "boolean"
+            }
+          }
+        },
+        "attempts": { "type": "integer", "minimum": 0 },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "endToEndLatencyMs": {
+          "description": "completedAt minus the input event's `time`: the primary SLI.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "adapter": {
+          "type": "object",
+          "required": ["version"],
+          "additionalProperties": false,
+          "properties": {
+            "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+            "replayId": { "type": "string", "pattern": "^rpl_[A-Za-z0-9]{8,32}$" }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "HELD" } } },
+          "then": { "required": ["blockedBy", "reason"], "properties": { "terminal": { "const": false } } },
+          "else": { "properties": { "terminal": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["REJECTED", "SUPPRESSED", "EXPIRED", "SKIPPED", "FAILED"] } } },
+          "then": { "required": ["reason"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "ACCEPTED" } } },
+          "then": { "required": ["provider"] }
+        }
+      ]
+    },
+    "reason": {
+      "description": "Machine-readable; never echoes parameter values or contact points.",
+      "type": "object",
+      "required": ["code", "category", "retryable"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,63}$" },
+        "category": { "enum": ["VALIDATION", "PROVIDER", "CONSENT", "EXPIRY", "ORDERING", "OPERATOR", "TRANSIENT"] },
+        "retryable": { "type": "boolean" },
+        "fields": {
+          "description": "Names (never values) of the fields involved.",
+          "type": "array",
+          "items": { "type": "string", "maxLength": 80 },
+          "maxItems": 20
+        }
+      }
+    }
+  }
+}

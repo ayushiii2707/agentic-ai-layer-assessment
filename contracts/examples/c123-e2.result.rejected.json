@@ -1,0 +1,37 @@
+{
+  "specversion": "1.0",
+  "id": "803564f3-a657-5acc-a664-b22410c7f362",
+  "source": "//integration.example.com/contact-adapter",
+  "type": "com.example.integration.contact.delivery-result.v1",
+  "subject": "C123",
+  "time": "2026-12-08T10:15:41.019Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://schemas.example.com/integration/delivery-result/1.0.0",
+  "tenantid": "T-042",
+  "partitionkey": "T-042:C123",
+  "sequence": "000000000042",
+  "causationid": "0193a4f0-6b2c-7d10-9e01-0000000000e2",
+  "correlationid": "0193a4f0-6a00-7c00-8b00-00000000c123",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4722-00f067aa0ba902b2-01",
+  "data": {
+    "eventId": "0193a4f0-6b2c-7d10-9e01-0000000000e2",
+    "customerId": "C123",
+    "revision": 0,
+    "status": "REJECTED",
+    "terminal": true,
+    "reason": {
+      "code": "TEMPLATE_PARAM_MISSING",
+      "category": "VALIDATION",
+      "retryable": false,
+      "fields": [
+        "data.parameters.appointmentTime"
+      ]
+    },
+    "attempts": 0,
+    "receivedAt": "2026-12-08T10:15:41.006Z",
+    "completedAt": "2026-12-08T10:15:41.019Z",
+    "adapter": {
+      "version": "1.4.2"
+    }
+  }
+}
