@@ -29,6 +29,17 @@ leaves HOL blocking in place.
    membership, so a rolling deploy or a pod restart does not move partitions it does not have to.
    Calls still in flight on a revoked partition may finish; the new owner re-sends them with the
    same `Idempotency-Key` (ADR-0003), so a rebalance can never cause a duplicate message.
+6. **A worker that lost its partition cannot act on it (fencing).** A pod paused by garbage
+   collection or a network partition may not learn of a revocation for seconds, and may still
+   try to send or record. Neither can do harm, because the database decides, not the pod:
+   - **Dispatch is a claim.** Before sending, the worker sets `customer_state.in_flight_event` in
+     a transaction conditional on the row's version and on no other event being in flight. The
+     new owner's claim bumps the version, so a stale worker's claim for the next event fails.
+   - **Every ledger transition is a compare-and-set** on the expected current status
+     (`UPDATE … WHERE status = 'SENDING'`). If the new owner already recorded the outcome, the
+     stale worker's write matches no row and is discarded, so it cannot add a second result.
+   - What the stale worker *can* still do is finish a call it had already started. The new owner
+     re-sends that event with the same key, and the provider returns the original response (A3).
 5. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
    is terminal, durably parked, or durably redirected (ADR-0002, ADR-0004), so a poison event never
    "sticks" the committed offset.

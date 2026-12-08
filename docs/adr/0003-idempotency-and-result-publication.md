@@ -36,6 +36,8 @@ RECEIVED ─┬─ SENDING ──┬─ ACCEPTED
 
 Terminal: `ACCEPTED`, `REJECTED`, `FAILED`, `SUPPRESSED`, `EXPIRED`, `SKIPPED`. Each is reached
 at most once per `(eventId, revision)`.
+Every transition is a compare-and-set on the expected current status, so a worker that lost its
+partition cannot overwrite an outcome the new owner already recorded (ADR-0001, fencing).
 
 An event whose ledger status is terminal or `HELD` is dropped on redelivery.
 
