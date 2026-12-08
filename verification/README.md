@@ -30,6 +30,7 @@ match [`../contracts`](../contracts/README.md) and [ADR-0004](../docs/adr/0004-b
 | `Burst` | 3,000/s for 2 minutes: zero `429`s, in-memory buffering stays under its cap while the backlog sits in Kafka, and the backlog drains at the provider's pace |
 | `Outage` | Provider down: every breaker opens, no attempt is burned, no event fails, and everything is delivered after recovery |
 | `CrashMidFlight` | A worker dies with calls in flight: the redelivered events reuse their `Idempotency-Key`, so the provider sees each one once |
+| `RelayStopped` | The result relay stops for 30 s: fetching pauses, unrelayed outbox rows stay under the pause threshold plus the in-memory buffers, the backlog waits in Kafka, and every event is delivered after the relay recovers |
 | `HotTenant` | One tenant floods at 2,000/s: it is redirected to the deferred lane and stays under its limit, while other tenants' p99 latency stays under 2 s |
 | `PolicyOutcomes` | Revoked consent gives `SUPPRESSED` without parking; an `INDEPENDENT` tenant lets E3 proceed; a provider `422` parks with `PROVIDER_REJECTED`; an expired event is not sent; a stale re-emit ends `SKIPPED` (`STALE_SEQUENCE`); held events are capped (`PARKED_OVERFLOW`); every status and reason code comes from the [contract catalogue](../contracts/README.md#reason-codes) |
 

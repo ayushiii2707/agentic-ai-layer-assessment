@@ -34,6 +34,8 @@ class Config:
     tenant_cap: int = 400           # per worker and tenant, then redirect to the deferred lane
     park_cap: int = 1_000           # held events per parked customer
     park_total_cap: int = 50_000    # held events across all customers
+    outbox_pause_rows: int = 250_000  # unrelayed outbox rows at which fetching pauses (ADR-0003)
+    outbox_resume_rows: int = 50_000
     breaker_failures: int = 5
     breaker_open_ms: tuple[int, int] = (2_000, 60_000)
     backoff_ms: tuple[int, int] = (200, 30_000)
@@ -290,6 +292,8 @@ class PartitionWorker:
     # ------------------------------------------------- stages 1-3: fetch, dedup, route
 
     def fetch(self, now, max_records=500):
+        if self.sim.relay_paused:
+            return                                   # ADR-0003: a lagging relay pauses fetching
         degraded = self.sim.degraded()
         n = 0
         while self.next_offset < len(self.log) and n < max_records and self.buffered < self.sim.cfg.buffer_cap:
@@ -521,6 +525,10 @@ class Sim:
         self.consent_revoked: dict[tuple[str, str, str], bool] = {}
         self.ordering_policy: dict[str, str] = {}               # tenant -> STRICT (default) | INDEPENDENT
         self.tenants: set[str] = set()
+        self.relay_down: list[tuple[int, int]] = []         # windows when the CDC relay is stopped
+        self.relayed = 0                                     # outbox rows already published
+        self.relay_paused = False
+        self.max_unrelayed = 0
         self.series: list[dict] = []
         self._pending: list = []
         self._seq = 0
@@ -593,6 +601,7 @@ class Sim:
             while self._pending and self._pending[0][0] <= self.now:
                 _, _, worker, gen, cust, it, resp = heapq.heappop(self._pending)
                 worker.on_response(gen, cust, it, resp, self.now)
+            self._relay()
             for w in self.workers:
                 w.fetch(self.now)
                 w.dispatch(self.now)
@@ -605,6 +614,16 @@ class Sim:
                 break
             self.now += tick
         return self
+
+    def _relay(self):
+        if not any(start <= self.now < end for start, end in self.relay_down):
+            self.relayed = len(self.ledger.outbox)
+        unrelayed = len(self.ledger.outbox) - self.relayed
+        self.max_unrelayed = max(self.max_unrelayed, unrelayed)
+        if unrelayed >= self.cfg.outbox_pause_rows:
+            self.relay_paused = True
+        elif unrelayed <= self.cfg.outbox_resume_rows:
+            self.relay_paused = False
 
     def idle(self) -> bool:
         return (not self._pending and self.broker.lag("contact.requested") == 0

@@ -49,6 +49,8 @@ or database into an uncontrolled queue"*, and that unrelated customers are never
 
 - Each worker holds at most **2,000** records in memory. At that point it **pauses fetching**,
   using `consumer.pause()` while still calling `poll()`, so the group does not rebalance.
+- The same pause is triggered when the result relay falls behind (ADR-0003), so the outbox
+  cannot grow without bound either.
 - Unread events simply stay in Kafka, where retention is sized at 7 days, roughly 400× the
   worst-case outage backlog.
 - **No unbounded retry topic and no unbounded database queue exists anywhere in the design.** The

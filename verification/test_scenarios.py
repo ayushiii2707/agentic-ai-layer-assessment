@@ -178,6 +178,24 @@ class CrashMidFlight(Base):
         self.assert_invariants(s, evs)
 
 
+class RelayStopped(Base):
+    """The CDC relay stops: fetching pauses, the outbox stays bounded, nothing is lost."""
+
+    def test_outbox_is_bounded_while_the_relay_is_down(self):
+        cfg = Config(outbox_pause_rows=5_000, outbox_resume_rows=1_000)
+        s = Sim(cfg)
+        s.relay_down.append((2_000, 32_000))
+        evs = background(30_000, 0, 1_000)
+        s.publish(evs)
+        s.run(300_000, sample_every_ms=1_000)
+        in_memory_cap = 2 * cfg.partitions * cfg.buffer_cap
+        self.assertLessEqual(s.max_unrelayed, cfg.outbox_pause_rows + in_memory_cap)
+        during = [p for p in s.series if 10 <= p["t_s"] <= 30]
+        self.assertTrue(all(p["lag"] > 0 for p in during), "the backlog waits in Kafka")
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in evs))
+        self.assert_invariants(s, evs)
+
+
 class HotTenant(Base):
     """One tenant floods; other tenants keep their latency (deferred lane, per-tenant limits)."""
 

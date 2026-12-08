@@ -67,13 +67,34 @@ bumps `revision`, which creates a new key.
 The ledger update and the `outbox` insert happen in **one** PostgreSQL transaction. The
 *managed Kafka Connect Debezium PostgreSQL source connector* (GA on the managed service) relays
 outbox rows to `adapter.contact.delivery-result.v1`. The result's CloudEvents `id` is
-deterministic, `uuidv5(eventId, status, revision)`, so downstream consumers can dedup too.
+deterministic, `uuidv5(eventId, status, revision)`, so downstream consumers can dedup too. The
+same relay publishes hold-list releases and deferred-lane redirects (ADR-0002, ADR-0004): each
+outbox row names its destination topic.
+
+### The outbox is bounded, even when the relay stops
+
+An outbox whose relay has stopped is a database queue that grows at up to ~3,600 rows/s, and the
+PostgreSQL replication slot behind the connector retains write-ahead log until it catches up,
+which can fill the disk. Neither is acceptable, so:
+
+- Outbox rows are pruned only after the connector's committed position has passed them. If the
+  slot is ever lost, the connector re-snapshots the outbox table; no result is lost, and the
+  deterministic ids let consumers drop the re-published copies.
+- **Unrelayed rows are a back-pressure signal.** Above **250,000** unrelayed rows (about 70 s of
+  peak output) every worker pauses fetching, exactly as for a full buffer; below 50,000 it resumes.
+  Events in memory still finish, so the outbox is bounded by the threshold plus the in-memory
+  buffers, and the backlog stays in Kafka.
+- `max_slot_wal_keep_size` caps the retained write-ahead log, so a stuck connector can never take
+  the database down with it.
 
 ## Consequences
 
 - ➕ No duplicate sends, and no lost or duplicate results, under any crash point. The
   verification model kills a worker mid-flight to prove it.
 - ➕ The CDC relay means no custom polling publisher to run.
+- ➖ A stopped relay stops sending as well as results, by design: a message whose result cannot
+  be published is held back rather than sent unrecorded. The verification model stops the relay
+  to show the outbox stays bounded and nothing is lost.
 - ➖ Every delivered event costs two transactions (`SENDING`, then outcome + outbox). Egress is
   capped by the provider at 20 × 90 = 1,800 req/s, so the ledger sees at most ~3,600 transactions/s,
   plus one per hold or redirect. Batching the `SENDING` marks of one poll into a single commit
