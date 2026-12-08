@@ -86,8 +86,10 @@ class MandatoryScenario(Base):
     def test_fix_releases_in_order_exactly_once(self):
         s = self.sim
         s.operator_fix("C123", {"appointmentTime": "2026-12-09T10:30:00Z"}, "oncall@t-042", "CRM-4411")
+        # E4 arrives right after the release: it must queue behind E2 rev 1 and E3, not overtake them
+        s.publish([event("E4", "T-042", "C123", 44, s.now, template=APPT, params=FULL)])
         s.run(s.now + 30_000)
-        self.assertEqual(s.provider.sent["C123"], [(41, "E1", 0), (42, "E2", 1), (43, "E3", 0)])
+        self.assertEqual(s.provider.sent["C123"], [(41, "E1", 0), (42, "E2", 1), (43, "E3", 0), (44, "E4", 0)])
         self.assertEqual(s.ledger.status[("E2", 1)], "ACCEPTED")
         self.assertEqual(s.ledger.status[("E3", 0)], "ACCEPTED")
         self.assertNotIn("C123", s.keys.parked)
