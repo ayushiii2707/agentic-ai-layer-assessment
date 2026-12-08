@@ -25,7 +25,11 @@ leaves HOL blocking in place.
 3. **Consume with key-level concurrency.** The adapter wraps the consumer in the Confluent
    Parallel Consumer pattern with `ordering = KEY`. Different customers in the same partition
    are processed concurrently, while each customer has **at most one event in flight**.
-4. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
+4. **Rebalances are kept rare and cheap:** the cooperative-sticky assignor with static group
+   membership, so a rolling deploy or a pod restart does not move partitions it does not have to.
+   Calls still in flight on a revoked partition may finish; the new owner re-sends them with the
+   same `Idempotency-Key` (ADR-0003), so a rebalance can never cause a duplicate message.
+5. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
    is terminal, durably parked, or durably redirected (ADR-0002, ADR-0004), so a poison event never
    "sticks" the committed offset.
 

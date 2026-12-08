@@ -16,15 +16,26 @@ cover an HTTP side effect.
 
 `delivery_ledger(event_id PK, tenant_id, customer_id, sequence, revision, status, attempts,
 provider_message_id, updated_at)` on Cloud SQL for PostgreSQL, partitioned by day. Partitions are
-dropped after **8 days**, which is longer than the 7-day retention (A8).
+dropped after **8 days**, which is longer than the 7-day retention (A8). Rows that are not yet
+terminal (`HELD`, `DEFERRED`, `SENDING`) are carried forward, never dropped.
 
 The state machine:
 
 ```
-RECEIVED → SENDING → ACCEPTED
-         ↘ REJECTED | SUPPRESSED | EXPIRED | HELD → (released) → SENDING …
-                                            ↘ SKIPPED
+RECEIVED ─┬─ SENDING ──┬─ ACCEPTED
+          │     ↺ 429 / 5xx (backoff, same key)
+          │            ├─ REJECTED            provider 400/422: park
+          │            └─ FAILED              5 attempts while the breaker was closed: park
+          ├─ REJECTED                          validation: park
+          ├─ SUPPRESSED | EXPIRED              policy: customer continues
+          ├─ SKIPPED                           stale re-emit
+          ├─ DEFERRED ── (deferred lane) ── RECEIVED …
+          └─ HELD ─┬─ (released) ── DEFERRED …
+                   └─ SKIPPED                  discarded by an audited skip
 ```
+
+Terminal: `ACCEPTED`, `REJECTED`, `FAILED`, `SUPPRESSED`, `EXPIRED`, `SKIPPED`. Each is reached
+at most once per `(eventId, revision)`.
 
 An event whose ledger status is terminal or `HELD` is dropped on redelivery.
 
@@ -63,6 +74,11 @@ deterministic, `uuidv5(eventId, status, revision)`, so downstream consumers can 
 - ➕ No duplicate sends, and no lost or duplicate results, under any crash point. The
   verification model kills a worker mid-flight to prove it.
 - ➕ The CDC relay means no custom polling publisher to run.
-- ➖ The ledger write rate is ~2 writes per event, about 2–3k writes/s at peak. That fits
-  comfortably in one Cloud SQL Enterprise Plus HA instance with batched commits. Spanner is the
-  scale-out path if the tenant count grows by 10×.
+- ➖ Every delivered event costs two transactions (`SENDING`, then outcome + outbox). Egress is
+  capped by the provider at 20 × 90 = 1,800 req/s, so the ledger sees at most ~3,600 transactions/s,
+  plus one per hold or redirect. Batching the `SENDING` marks of one poll into a single commit
+  halves that. It fits one Cloud SQL Enterprise Plus HA instance; Spanner is the scale-out path
+  if the tenant count grows by 10×.
+- ➖ A second `HELD` for the same revision (held, released, then held again behind a re-parked
+  event) has the same deterministic result id, so downstream dedup drops it. That is intended:
+  the consumer already knows the event is held.
