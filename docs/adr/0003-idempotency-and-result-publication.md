@@ -41,6 +41,14 @@ partition cannot overwrite an outcome the new owner already recorded (ADR-0001, 
 
 An event whose ledger status is terminal or `HELD` is dropped on redelivery.
 
+**Reuse of an event id is detected, not trusted.** The ledger stores `payload_sha256`, a hash of
+the canonical `data` object, with the first copy of each `(eventId, revision)`. A later copy with
+the same key is dropped either way, so the customer receives the first content exactly once. But
+if its hash differs, the CRM has reused an id for different content (a producer bug, or a retry
+that rebuilt the payload). That copy is counted in `adapter_event_id_conflicts_total`, written to
+the audit log with both hashes and no content, and alerted: silently delivering only the first
+version could hide a real change the CRM meant to send.
+
 ### Layer 2: per-customer sequence guard
 
 `customer_state.last_sequence` is the high-water mark.

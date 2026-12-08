@@ -14,7 +14,9 @@ Each class maps to a box in diagrams/component.svg:
 """
 from __future__ import annotations
 
+import hashlib
 import heapq
+import json
 import random
 import zlib
 from collections import defaultdict, deque
@@ -79,6 +81,12 @@ def validate(env) -> str | None:
 
 def key_of(env) -> tuple[str, int]:
     return env["id"], env["revision"]
+
+
+def payload_hash(env) -> str:
+    """SHA-256 of the canonical content. `time` is excluded: in this model it is the publish time."""
+    content = {k: v for k, v in env.items() if k != "time"}
+    return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
 def partition_for(env, partitions: int) -> int:
@@ -176,6 +184,7 @@ class Ledger:
     def __init__(self):
         self.status: dict[tuple[str, int], str] = {}
         self.attempts: dict[tuple[str, int], int] = defaultdict(int)
+        self.payload_hash: dict[tuple[str, int], str] = {}
         self.outbox: list[dict] = []
         self.audit: list[dict] = []
 
@@ -306,6 +315,11 @@ class PartitionWorker:
     def _route(self, it: Item, now, degraded):
         s, env, cust = self.sim, it.env, it.env["customerId"]
         status = s.ledger.status.get(key_of(env))
+        # Stage 2: a reused id with different content is still a duplicate, but it is counted and
+        # alerted rather than silently absorbed (ADR-0003).
+        first = s.ledger.payload_hash.setdefault(key_of(env), payload_hash(env))
+        if first != payload_hash(env):
+            s.metrics["event_id_conflicts"] += 1
         # Stage 2a: dedup on (eventId, revision). DEFERRED copies belong to the deferred lane.
         if (status in TERMINAL or status == "HELD" or key_of(env) in self.lane_ids
                 or (status == "DEFERRED" and not self.deferred_lane)):

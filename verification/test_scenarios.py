@@ -276,6 +276,17 @@ class PolicyOutcomes(Base):
         self.assertEqual(statuses, Counter({"HELD": 5, "REJECTED": 3}))
         self.assert_invariants(s, evs)
 
+    def test_reused_event_id_is_sent_once_and_flagged(self):
+        s = Sim()
+        first = event("R1", "T-1", "K11", 1, 0, params={"firstName": "Asha"})
+        reused = event("R1", "T-1", "K11", 1, 3_000, params={"firstName": "Ravi"})    # same id, new content
+        redelivered = dict(first, time=4_000)                                         # identical copy
+        s.publish([first, reused, redelivered])
+        s.run(10_000)
+        self.assertEqual(s.provider.accepted, 1)
+        self.assertEqual(s.metrics["event_id_conflicts"], 1, "only the changed copy is flagged")
+        self.assert_invariants(s, [first])
+
     def test_reason_codes_are_from_the_catalogue(self):
         catalogue = set(re.findall(r"^\| `([A-Z_]+)` \| [A-Z]+ \|", CONTRACTS_README.read_text(), flags=re.M))
         s = Sim()
