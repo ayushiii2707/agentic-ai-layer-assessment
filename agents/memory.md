@@ -43,6 +43,8 @@ production, by the checks in [`docs/operability.md`](../docs/operability.md):
 | 4. Verification | 2026-12-08 | `feat/verification-model`, 9 commits `2fccd01`…`16103a8`; merged `6e8c18c` | Executable reference model with scenario tests and invariants I1–I4; CI | A breaker-tripping failure burns no attempt; skip and stale re-emits get exactly one terminal result |
 | Review 1 | 2026-12-09 | `docs/design-review`, 10 commits `2ba1d69`…`ab773b7`; fast-forward | Customer state as the single serialisation point; registry outages are transient (A9); assistant verifier, safety and evaluation | Release race; redirect atomicity; ledger arithmetic; tenant binding; erasure scope |
 | 5. Explanation | 2026-12-09 | `docs/design-explanation`, 14 commits `b5edca4`…`767bafa`; fast-forward | Bounded outbox; computed capacity model; event-history API; operability; security mapping; two-page explanation and PDFs | Alternatives in every ADR; scale on work, not lag; order-checker scope; ADR index policy |
+| 6. Working agreement | 2026-12-09 | `chore/agent-harness`, 4 commits `280e0a6`…`8717879`; fast-forward | This file, `AGENTS.md`, role guides and playbook; guardrails enforced by `make check` and CI | none |
+| 7. Edge-case review | 2026-12-09 | `docs/edge-case-review`, 12 commits from `8a41667`, ending with this record; fast-forward | Fencing of stale workers; fixed partition count; payload hash for reused ids; no retry past the idempotency window; tenant quarantine; erasure tombstone; runaway customer bounded by the tenant cap | Data inventory missing the payload hash and tombstone |
 
 **Merge method.** Stages 2 to 4 were merged with merge commits. From the first review onwards,
 `main` moves only by fast-forward, so each decision is one commit on `main`.
@@ -56,7 +58,11 @@ them on each pull request.
 
 ## Open items
 
-None recorded.
+| Item | Why it is open |
+|------|----------------|
+| Quarantine threshold (20 customers, one reason, 60 s) | A starting value; tune it against production park rates so independent data errors never trip it |
+| Partition-count migration (ADR-0001) | Described, not simulated; rehearse it in staging before it is first needed |
+| Paused-worker fencing | Modelled only as discarding responses from an older worker generation; the database claim is specified, not simulated |
 
 ## Branch log
 
@@ -68,3 +74,5 @@ None recorded.
 | `feat/verification-model` | merged | record of stage 4 |
 | `docs/design-review` | merged | record of review 1 |
 | `docs/design-explanation` | merged | record of stage 5 |
+| `chore/agent-harness` | merged | record of stage 6 |
+| `docs/edge-case-review` | merged | record of stage 7 |
