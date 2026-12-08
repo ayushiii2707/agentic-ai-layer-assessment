@@ -51,7 +51,8 @@ or database into an uncontrolled queue"*, and that unrelated customers are never
   using `consumer.pause()` while still calling `poll()`, so the group does not rebalance.
 - Unread events simply stay in Kafka, where retention is sized at 7 days, roughly 400× the
   worst-case outage backlog.
-- **No unbounded retry topic and no database queue exists anywhere in the design.**
+- **No unbounded retry topic and no unbounded database queue exists anywhere in the design.** The
+  only events held in the database are hold lists, capped per customer and in total (ADR-0002).
 
 ### 6. Tenant isolation: the deferred lane
 
@@ -78,12 +79,14 @@ that:
   tokens before `MARKETING` events, using weighted fair queuing within a tenant.
 - An expired OTP is worse than a late promotion, so time-sensitive messages go first when
   capacity is scarce.
+- Priority chooses **between customers**, never within one: a customer's transactional event never
+  overtakes that customer's earlier marketing event.
 
 ## Consequences
 
 - ➕ The provider limit is never exceeded by construction: limiter plus burst ≤ 100 in any 1 s
   window. The verification model asserts the maximum observed rate.
 - ➕ A hot or broken tenant cannot starve others. The verification model asserts that healthy
-  tenants' latency stays flat while one tenant runs at 4× its quota.
+  tenants' latency stays flat while one tenant publishes at 20× its quota.
 - ➖ Redis is on the hot path. It is a regional HA cluster, and the fail-closed local quota keeps
   the system correct, if slower, without it.
