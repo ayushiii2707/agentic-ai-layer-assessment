@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+  title: Contact Adapter Operator API
+  version: 1.0.0
+  description: |
+    Control plane for parked customers and replays (ADR-0006). Served behind Identity-Aware Proxy;
+    every call is authorised by role and written to the append-only audit log.
+    All mutating calls require an `Idempotency-Key` header and a justification.
+
+servers:
+  - url: https://contact-adapter-ops.internal.example.com
+
+security:
+  - iap: []
+
+tags:
+  - name: parked
+  - name: replays
+
+paths:
+  /v1/tenants/{tenantId}/parked:
+    get:
+      tags: [parked]
+      operationId: listParkedCustomers
+      summary: List parked customers, grouped by reason, with blast radius.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - { name: reasonCode, in: query, schema: { type: string } }
+        - { name: pageToken, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Parked customers (redacted; no parameter values or contact points).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ParkedCustomer' } }
+                  nextPageToken: { type: string }
+      x-required-role: adapter.viewer
+
+  /v1/tenants/{tenantId}/parked/{customerRef}:skip:
+    post:
+      tags: [parked]
+      operationId: skipBlockingEvent
+      summary: End the blocking event as SKIPPED, then release the hold list in sequence order.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/customerRef'
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Justification' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-required-role: adapter.operator
+
+  /v1/tenants/{tenantId}/parked/{customerRef}:fix:
+    post:
+      tags: [parked]
+      operationId: fixBlockingEvent
+      summary: Supersede the blocking event with a corrected revision, then release the hold list.
+      description: The corrected `data` is validated against the schema and template registry before acceptance; `revision` is incremented by the server.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/customerRef'
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [justification, parametersPatch]
+              properties:
+                justification: { type: string, minLength: 10, maxLength: 500 }
+                proposalId:
+                  description: Set when approving a remediation-assistant proposal.
+                  type: string
+                parametersPatch:
+                  description: RFC 7396 JSON Merge Patch applied to data.parameters.
+                  type: object
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+      x-required-role: adapter.operator
+
+  /v1/replays:
+    post:
+      tags: [replays]
+      operationId: createReplay
+      summary: Plan a replay (dry run by default) by event ids, customer, or tenant time range.
+      parameters:
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplayRequest' }
+      responses:
+        '201':
+          description: Replay planned. Execution of more than 100 events, or any FORCE_RESEND, needs a second approver.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Replay' }
+      x-required-role: adapter.operator
+
+  /v1/replays/{replayId}:approve:
+    post:
+      tags: [replays]
+      operationId: approveReplay
+      summary: Second-person approval (four-eyes). The approver must differ from the requester.
+      parameters:
+        - { name: replayId, in: path, required: true, schema: { type: string, pattern: '^rpl_[A-Za-z0-9]{8,32}$' } }
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Justification' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '403':
+          description: Approver is the requester, or lacks adapter.approver.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+      x-required-role: adapter.approver
+
+components:
+  securitySchemes:
+    iap:
+      type: openIdConnect
+      openIdConnectUrl: https://accounts.google.com/.well-known/openid-configuration
+      description: Google Identity-Aware Proxy; roles map to adapter.viewer / adapter.operator / adapter.approver.
+
+  parameters:
+    tenantId:
+      { name: tenantId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9-]{1,40}$' } }
+    customerRef:
+      name: customerRef
+      in: path
+      required: true
+      description: Customer id or its HMAC token, as shown in logs and dashboards.
+      schema: { type: string, maxLength: 64 }
+    idempotencyKey:
+      { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+
+  responses:
+    Accepted:
+      description: Action accepted; progress is visible on the delivery-result topic.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [auditId]
+            properties:
+              auditId: { type: string }
+              releasedEvents: { type: integer, minimum: 0 }
+    Conflict:
+      description: The customer is not parked, or the blocking event changed since it was read.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Invalid:
+      description: The corrected event still fails validation.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Justification:
+      type: object
+      required: [justification]
+      properties:
+        justification: { type: string, minLength: 10, maxLength: 500 }
+        ticket: { type: string, pattern: '^[A-Z]+-[0-9]+$' }
+
+    ParkedCustomer:
+      type: object
+      required: [customerRef, blockingEventId, reasonCode, parkedAt, heldCount]
+      properties:
+        customerRef: { type: string }
+        blockingEventId: { type: string, format: uuid }
+        reasonCode: { type: string }
+        fields: { type: array, items: { type: string } }
+        parkedAt: { type: string, format: date-time }
+        heldCount: { type: integer, minimum: 0, maximum: 1000 }
+        proposal:
+          description: Latest remediation-assistant proposal, if any (advisory only).
+          $ref: '#/components/schemas/RemediationProposal'
+
+    RemediationProposal:
+      type: object
+      required: [proposalId, diagnosis, proposedAction, confidence, evidence]
+      properties:
+        proposalId: { type: string }
+        diagnosis: { type: string, maxLength: 1000 }
+        cohortSize: { type: integer, minimum: 1 }
+        proposedAction: { type: string, enum: [SKIP, FIX, WAIT_FOR_UPSTREAM, ESCALATE_TO_CRM_TEAM] }
+        parametersPatch: { type: object }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        evidence: { type: array, items: { type: string }, maxItems: 10 }
+
+    ReplayRequest:
+      type: object
+      required: [justification, selector]
+      properties:
+        justification: { type: string, minLength: 10, maxLength: 500 }
+        dryRun: { type: boolean, default: true }
+        mode:
+          type: string
+          enum: [RESUME, FORCE_RESEND]
+          default: RESUME
+          description: RESUME skips events already terminal in the ledger. FORCE_RESEND bumps revision (new provider idempotency key) and always needs four-eyes approval.
+        selector:
+          oneOf:
+            - type: object
+              required: [eventIds]
+              properties: { eventIds: { type: array, items: { type: string, format: uuid }, maxItems: 1000 } }
+            - type: object
+              required: [tenantId, customerRef]
+              properties: { tenantId: { type: string }, customerRef: { type: string } }
+            - type: object
+              required: [tenantId, from, to]
+              properties:
+                tenantId: { type: string }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+
+    Replay:
+      type: object
+      required: [replayId, state, plan]
+      properties:
+        replayId: { type: string, pattern: '^rpl_[A-Za-z0-9]{8,32}$' }
+        state: { type: string, enum: [PLANNED, AWAITING_APPROVAL, RUNNING, COMPLETED, CANCELLED] }
+        plan:
+          type: object
+          properties:
+            matchedEvents: { type: integer }
+            byLedgerStatus: { type: object, additionalProperties: { type: integer } }
+            wouldSend: { type: integer }
+            estimatedDrainSeconds:
+              description: wouldSend / (20% of the tenant's token rate).
+              type: integer
+
+    Problem:
+      description: RFC 9457 problem details.
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        auditId: { type: string }
