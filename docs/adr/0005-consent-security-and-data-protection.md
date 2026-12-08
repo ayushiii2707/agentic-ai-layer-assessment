@@ -41,9 +41,10 @@ Consent law is purpose- and channel-specific:
   - nothing else.
 - The provider uses OAuth 2.0 client credentials **per tenant**. Secrets live in Secret Manager
   with rotation, and only short-lived tokens are held in memory.
-- **Tenant binding:** the event's `tenantId` must match the tenant that the publishing principal
-  is authorised for, as recorded in the schema registry subject ACL. This prevents one tenant
-  spoofing another.
+- **Tenant binding:** the adapter keeps a **tenant registry** mapping each publishing principal
+  and CloudEvents `source` to the tenants it may publish for. An event whose `tenantid` is outside
+  that set is `REJECTED` with `TENANT_MISMATCH` and raises a security alert, so one tenant can never
+  spend another tenant's quota or provider account.
 - Operator APIs (replay, skip, release) sit behind IAP with RBAC roles. Bulk actions need
   **four-eyes approval** (ADR-0006).
 
@@ -76,7 +77,9 @@ Validation happens in layers:
   - ledger: 8 days;
   - DLQ: 30 days;
   - audit log: 13 months (policy assumption).
-- Erasure requests are honoured by crypto-shredding the DLQ payload key per tenant-customer.
+- Erasure requests are honoured by crypto-shredding the per-customer key that encrypts DLQ and
+  hold-list payloads. Copies in the broker expire with the 7-day retention, and the ledger holds
+  only identifiers, so every copy is gone well within GDPR's one-month response time.
 
 ### Audit
 
@@ -90,3 +93,5 @@ Validation happens in layers:
   a day of parking.
 - ➖ It adds a dependency on the consent stream, which the CRM owns. If the consent cache is
   stale beyond a threshold, the adapter **fails closed** for `MARKETING` traffic only.
+  Transactional messages rely on the contract with the customer rather than marketing consent,
+  so they keep flowing on the snapshot plus any revocation already cached.
