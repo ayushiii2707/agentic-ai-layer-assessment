@@ -60,8 +60,10 @@ events could fill the worker's buffer and stall healthy tenants on the same part
 that:
 
 - Past **400 buffered events for one tenant in one worker**, that tenant's *new* events are
-  **redirected** to `adapter.contact.deferred.v1`, keyed the same way. Each affected customer is
-  marked `DEFERRED` with a count.
+  **redirected** to `adapter.contact.deferred.v1`, keyed the same way. A redirect is one
+  transaction: the customer is marked `DEFERRED` (count + 1) and an outbox row is written, which
+  the CDC relay publishes. The deferred worker decrements the count in the transaction that
+  records each outcome, so the count can never drift from what is actually on the lane.
 - While a customer's count is above zero, **all** its later events follow it to the deferred lane,
   so order is preserved.
 - A separate consumer group drains the deferred lane through the same limiter.

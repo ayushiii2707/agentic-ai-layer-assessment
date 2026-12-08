@@ -55,6 +55,20 @@ released but its events unpublished. New C123 events keep queueing behind them u
 then C123 returns to `ACTIVE`. Consent and TTL are re-checked at send time, because held events
 may be hours old.
 
+**Consistency of customer state.** Workers on the input topic, workers on the deferred topic and
+the operator API can all act on C123, possibly in different pods. The `customer_state` row is
+therefore the **single serialisation point**:
+
+- every state-dependent action (park, hold, redirect to the deferred lane, release, and the return
+  to `ACTIVE` when the deferred count reaches zero) is **one transaction that checks the row's
+  current state and version** before it writes;
+- the in-memory set of non-active customers is only a cache. A transaction that finds a different
+  state than the cache expected refreshes the cache and routes the event again.
+
+So an E4 that arrives just after an operator released C123 cannot be appended to a hold list that
+is no longer read: the conditional write sees `DEFERRED`, and E4 follows E2′ and E3 to the
+deferred lane instead.
+
 **Bounds** (so the database never becomes an uncontrolled queue):
 
 - At most **1,000 held events per customer**. Beyond that, new events are ended as `REJECTED`
