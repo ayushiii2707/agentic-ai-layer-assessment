@@ -51,7 +51,7 @@ Consent law is purpose- and channel-specific:
 
 Validation happens in layers:
 
-1. **Schema:** JSON Schema 2020-12, versioned in the schema registry, with `BACKWARD_TRANSITIVE`
+1. **Schema:** JSON Schema draft-07 (the dialect AsyncAPI 3.0 supports natively), versioned in the schema registry, with `BACKWARD_TRANSITIVE`
    compatibility on the input subject.
 2. **Semantic:**
    - the template exists for the tenant and channel;
