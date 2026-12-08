@@ -1,0 +1,40 @@
+# Order-Preserving Event Adapter
+
+System design submission: **Integration Layer / AI Platform, Question 2**.
+
+A CRM publishes customer-contact events to a broker with at-least-once delivery. An external
+messaging provider must receive them **in order per customer**, but it accepts only
+**100 req/s per tenant**, returns `429`/`5xx`, and can be down for **30 minutes**. This repository
+designs the adapter between the two. The adapter consumes, validates, transforms, throttles,
+delivers and publishes a reliable delivery result, **without ever blocking unrelated customers**.
+
+## The design in five lines
+
+1. **Kafka keyed by `tenantId:customerId`**, consumed with **key-level concurrency**: per-customer
+   order, with parallelism across customers, not partitions ([ADR-0001](docs/adr/0001-broker-and-consumer-model.md)).
+2. **Deterministic failures park the customer, not the partition.** In the mandatory scenario, E2 is
+   rejected once, E3 is held behind it in order, and the 20,000 other events flow
+   ([ADR-0002](docs/adr/0002-poison-events-park-the-customer.md)).
+3. **Three-layer idempotency** (event-id ledger, per-customer sequence, provider `Idempotency-Key`)
+   and a **transactional outbox** for results ([ADR-0003](docs/adr/0003-idempotency-and-result-publication.md)).
+4. **The provider limit is never exceeded by construction**: per-tenant GCRA limiter, AIMD
+   concurrency and a circuit breaker. Back-pressure keeps the backlog in **bounded broker
+   retention**, and a deferred lane isolates hot tenants
+   ([ADR-0004](docs/adr/0004-back-pressure-rate-limiting-and-tenant-isolation.md)).
+5. **Consent is re-checked at send time**: a revocation always beats a queued message
+   ([ADR-0005](docs/adr/0005-consent-security-and-data-protection.md)). Replays are guard-railed,
+   and a remediation assistant proposes fixes that a human approves
+   ([ADR-0006](docs/adr/0006-replay-operator-controls-and-remediation-assistant.md)).
+
+## Repository map
+
+| Path | Contents |
+|------|----------|
+| [`docs/assumptions.md`](docs/assumptions.md) | Assumptions that change correctness or capacity, each with its detection guard |
+| [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records |
+
+## Scope
+
+In scope: the adapter service and its immediate dependencies (broker topics, ledger, rate limiter,
+consent cache, operator API). Out of scope, per the brief: the CRM, the AI application and the
+provider platform, which are treated as given contracts.
