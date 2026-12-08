@@ -77,6 +77,29 @@ deferred lane instead.
   holds are ended the same way, so the database stays bounded whatever the CRM sends.
 - Parked for over 24 h → escalation.
 
+## A whole tenant failing the same way: quarantine
+
+Some faults are not about one event but about the tenant: a template withdrawn by the provider, a
+sender id revoked, a contract change in the CRM. Then **every** event of the tenant fails the same
+way, and parking customer by customer would park thousands of them at 70 events/s, fill the
+shared 50,000-event hold budget in minutes, and starve other tenants' parks.
+
+- **Trigger.** When **20 distinct customers** of one tenant are rejected with the **same reason
+  code within 60 s**, the tenant is quarantined. Twenty is far above what independent data errors
+  produce, and small enough that only twenty customers park before it trips.
+- **Effect.** The quarantine is one row in `tenant_state`, written with the same version check as
+  `customer_state`. Every later event of the tenant, from the input topic, the deferred lane or a
+  worker's buffer, is held in a tenant hold list in arrival order (so per customer, in sequence
+  order) with `HELD` / `TENANT_QUARANTINED`, `blockedBy` the event that tripped it.
+- **Bound.** The tenant hold list is capped at **10,000** events (a fifth of the global budget,
+  about 2.4 minutes at 70 events/s, per the [capacity model](../capacity.md)). Beyond it, events end `REJECTED` / `PARKED_OVERFLOW` and the
+  CRM republishes after the fix, so one tenant can never take the whole budget.
+- **Lift.** After the cause is fixed, an operator lifts the quarantine through the operator API
+  (justification required, audited). The held events are released in order through the outbox to
+  the deferred lane, exactly like a customer release. The twenty customers that parked before
+  the trip are resolved as one cohort by the usual fix or skip.
+- A quarantine pages: it means a tenant is receiving nothing.
+
 ## Per-tenant ordering policy
 
 `orderingPolicy` (per tenant, default `STRICT`):

@@ -90,6 +90,24 @@ paths:
         '422': { $ref: '#/components/responses/Invalid' }
       x-required-role: adapter.operator
 
+  /v1/tenants/{tenantId}/quarantine:lift:
+    post:
+      tags: [parked]
+      operationId: liftTenantQuarantine
+      summary: Lift a tenant quarantine after its cause is fixed. Held events are released in order through the deferred lane; customers parked before the quarantine stay parked until fixed or skipped.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Justification' }
+      responses:
+        '202': { $ref: '#/components/responses/Accepted' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-required-role: adapter.operator
+
   /v1/tenants/{tenantId}/events/{eventId}:
     get:
       tags: [events]

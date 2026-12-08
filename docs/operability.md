@@ -78,6 +78,7 @@ Cause-based alerts, each with a runbook below:
 | Drain will not finish | oldest unread event older than the shortest `expiresAt` in its tenant's backlog | Page |
 | Parked spike | more than 50 customers parked with one reason in 10 minutes | Ticket; the assistant opens a cohort proposal |
 | Parked too long | any customer parked over 24 hours | Ticket |
+| Tenant quarantined | any tenant quarantined (ADR-0002) | Page: the tenant is receiving nothing |
 | Hold lists filling | held events above 25,000, half the global cap | Page |
 | Result relay lagging | unrelayed outbox rows above 100,000, before the 250,000 pause | Page |
 | Event id reused | `adapter_event_id_conflicts_total` above zero: the CRM sent different content under an id already seen | Ticket to the CRM team, with the event ids from the audit log |
@@ -121,3 +122,9 @@ authorised by role and audited.
    re-sends out of order.
 6. **Erasure request.** Crypto-shred the customer's payload key, confirm that DLQ and hold-list
    entries for the customer are unreadable, and record the request in the audit log (ADR-0005).
+7. **Tenant quarantined.** Read the reason code and the tripping event in the audit log; the
+   cause is almost always outside the adapter (a withdrawn template, a revoked sender, a CRM
+   release). Get it fixed, check one held event against the fix, then lift the quarantine. Resolve
+   the customers that parked before the trip as one cohort. If the fix will take longer than the
+   tenant hold list lasts (about 2.4 minutes of traffic), tell the CRM team that later events will
+   end `PARKED_OVERFLOW` and must be republished.

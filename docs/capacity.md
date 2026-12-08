@@ -80,10 +80,12 @@ comes from distinct customers, not from partitions.
 | Ledger rows per day | **86.4 million rows/day** | 1,000/s × 86,400 s |
 | Ledger rows in the dedup horizon | **691 million rows** | 8 days at the average rate |
 | Hold lists, at their global cap | **75 MB** | 50,000 events × 1.5 KB |
+| A quarantined tenant fills its hold list in | **2.4 min** | 10,000 events ÷ 70 events/s, the most one tenant sustains (A1) |
 | Relay lag tolerated before fetching pauses | **69.4 s** | 250,000 rows ÷ 3,600 rows/s |
 
 Every buffer in the design has a stated bound: Kafka retention (time), worker memory (2,000 per
-worker), hold lists (1,000 per customer, 50,000 in total), and the outbox (250,000 unrelayed rows).
+worker), hold lists (1,000 per customer, 10,000 per quarantined tenant, 50,000 in total), and the
+outbox (250,000 unrelayed rows).
 The ledger is partitioned by day, so the 8-day horizon is dropped a day at a time rather than
 deleted row by row.
 

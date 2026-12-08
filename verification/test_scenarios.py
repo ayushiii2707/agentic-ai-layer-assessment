@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from adapter_model import TERMINAL, Config, Sim, event  # noqa: E402
+from adapter_model import TEMPLATES, TERMINAL, Config, Sim, event  # noqa: E402
 
 CONTRACTS_README = Path(__file__).resolve().parents[1] / "contracts" / "README.md"
 APPT = ("tmpl_appt_reminder", 3)
@@ -42,6 +42,7 @@ class Base(unittest.TestCase):
         terminal = Counter((r["eventId"], r["revision"]) for r in sim.ledger.outbox if r["terminal"])
         self.assertFalse([k for k, c in terminal.items() if c > 1], "I4: two terminal results")
         held = {(e["id"], e["revision"]) for p in sim.keys.parked.values() for e in p.held}
+        held |= {(e["id"], e["revision"]) for q in sim.quarantined.values() for e in q.held}
         missing = [k for e in published if (k := (e["id"], e["revision"])) not in terminal and k not in held]
         self.assertFalse(missing, "I4: events with no terminal result")
 
@@ -194,6 +195,37 @@ class RelayStopped(Base):
         self.assertTrue(all(p["lag"] > 0 for p in during), "the backlog waits in Kafka")
         self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in evs))
         self.assert_invariants(s, evs)
+
+
+class TenantWideFault(Base):
+    """A tenant's template is withdrawn: every one of its events fails validation the same way."""
+
+    RETIRED = ("tmpl_retired", 2)
+
+    def tearDown(self):
+        TEMPLATES.pop(self.RETIRED, None)
+
+    def test_tenant_is_quarantined_instead_of_parking_every_customer(self):
+        s = Sim()
+        bad = [event(f"Q{i}", "T-BAD", f"Q-cust-{i}", 1, i * 10, template=self.RETIRED) for i in range(300)]
+        healthy = background(3_000, 0, 500)
+        s.publish(bad + healthy)
+        s.run(15_000, stop_when_idle=False)
+        self.assertIn("T-BAD", s.quarantined)
+        parked = sum(1 for c in s.keys.parked if c.startswith("Q-"))
+        self.assertLess(parked, 2 * s.cfg.quarantine_customers, "a few customers park, not 300")
+        held = [r for r in s.ledger.outbox if r["reason"] == "TENANT_QUARANTINED"]
+        self.assertGreater(len(held), 250)
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in healthy), "others unaffected")
+        self.assert_invariants(s, bad + healthy)
+
+        TEMPLATES[self.RETIRED] = {"required": {"firstName"}, "channels": {"SMS"}}   # re-approved
+        s.operator_lift_quarantine("T-BAD", "oncall", "template re-approved by the provider")
+        s.run(60_000)
+        released = [e for e in bad if e["customerId"] not in s.keys.parked]
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in released))
+        self.assertNotIn("T-BAD", s.quarantined)
+        self.assert_invariants(s, bad + healthy)
 
 
 class LostResponses(Base):

@@ -36,6 +36,9 @@ class Config:
     tenant_cap: int = 400           # per worker and tenant, then redirect to the deferred lane
     park_cap: int = 1_000           # held events per parked customer
     park_total_cap: int = 50_000    # held events across all customers
+    quarantine_customers: int = 20  # ADR-0002: distinct customers of one tenant rejected with one reason
+    quarantine_window_ms: int = 60_000   # ...within this window quarantines the tenant
+    tenant_hold_cap: int = 10_000   # held events of one quarantined tenant
     outbox_pause_rows: int = 250_000  # unrelayed outbox rows at which fetching pauses (ADR-0003)
     outbox_resume_rows: int = 50_000
     breaker_failures: int = 5
@@ -351,7 +354,7 @@ class PartitionWorker:
                 s.metrics["sequence_gaps"] += 1            # alert only: never block on upstream gaps
             self.last_seen_seq[cust] = max(seen or 0, env["sequence"])
         # Stage 3: route by customer state, before any validation.
-        if cust in s.keys.parked:
+        if cust in s.keys.parked or env["tenantId"] in s.quarantined:
             if self.deferred_lane:
                 s.keys.deferred[cust] -= 1
             self._hold(it, now)
@@ -373,14 +376,18 @@ class PartitionWorker:
         self._mark_ready(cust)
 
     def _hold(self, it: Item, now):
+        """Hold behind the parked customer or, failing that, behind its quarantined tenant."""
         s, cust = self.sim, it.env["customerId"]
-        parked = s.keys.parked[cust]
-        total = sum(len(p.held) for p in s.keys.parked.values())
-        if len(parked.held) >= s.cfg.park_cap or total >= s.cfg.park_total_cap:
+        if cust in s.keys.parked:
+            holder, cap, reason = s.keys.parked[cust], s.cfg.park_cap, "CUSTOMER_PARKED"
+        else:
+            holder, cap, reason = s.quarantined[it.env["tenantId"]], s.cfg.tenant_hold_cap, "TENANT_QUARANTINED"
+        total = sum(len(p.held) for p in s.keys.parked.values()) + sum(len(q.held) for q in s.quarantined.values())
+        if len(holder.held) >= cap or total >= s.cfg.park_total_cap:
             s.ledger.record(it.env, "REJECTED", now, reason="PARKED_OVERFLOW")
         else:
-            parked.held.append(it.env)
-            s.ledger.record(it.env, "HELD", now, reason="CUSTOMER_PARKED", blocked_by=parked.blocking["id"])
+            holder.held.append(it.env)
+            s.ledger.record(it.env, "HELD", now, reason=reason, blocked_by=holder.blocking["id"])
         self.done.add(it.offset)
 
     def _park(self, it: Item, status, reason, now):
@@ -389,6 +396,8 @@ class PartitionWorker:
         s.ledger.record(it.env, status, now, reason=reason)
         s.keys.last_terminal_seq[cust] = max(s.keys.last_terminal_seq.get(cust, -1), it.env["sequence"])
         s.dlq.append({"eventId": it.env["id"], "customerId": cust, "reason": reason, "time": now})
+        if status == "REJECTED":
+            s.note_rejection(it.env, reason, now)
         if status == "REJECTED" and s.ordering_policy.get(it.env["tenantId"], "STRICT") == "INDEPENDENT":
             return                                   # ADR-0002: E2 to the DLQ, E3 proceeds
         s.keys.parked[cust] = Parked(it.env, reason, now)
@@ -437,7 +446,7 @@ class PartitionWorker:
                     continue
                 it = lane[0]
                 env = it.env
-                if cust in s.keys.parked:                           # parked while queued -> hold
+                if cust in s.keys.parked or tenant in s.quarantined:   # parked while queued -> hold
                     self._pop_head(cust)
                     if self.deferred_lane:
                         s.keys.deferred[cust] -= 1
@@ -561,6 +570,8 @@ class Sim:
         self.latencies: list[tuple[str, int]] = []
         self.consent_revoked: dict[tuple[str, str, str], bool] = {}
         self.ordering_policy: dict[str, str] = {}               # tenant -> STRICT (default) | INDEPENDENT
+        self.quarantined: dict[str, Parked] = {}                # tenant -> what tripped it, held events
+        self._rejections: dict[tuple[str, str], deque] = defaultdict(deque)
         self.tenants: set[str] = set()
         self.relay_down: list[tuple[int, int]] = []         # windows when the CDC relay is stopped
         self.relayed = 0                                     # outbox rows already published
@@ -592,7 +603,30 @@ class Sim:
         self._seq += 1
         heapq.heappush(self._pending, (done_at, self._seq, worker, worker.generation, cust, it, resp))
 
+    def note_rejection(self, env, reason, now):
+        """ADR-0002: the same deterministic failure across many customers is a tenant fault."""
+        tenant, window = env["tenantId"], self._rejections[(env["tenantId"], reason)]
+        window.append((now, env["customerId"]))
+        while window and window[0][0] < now - self.cfg.quarantine_window_ms:
+            window.popleft()
+        if tenant not in self.quarantined and len({c for _, c in window}) >= self.cfg.quarantine_customers:
+            self.quarantined[tenant] = Parked(env, reason, now)
+            self.metrics["tenants_quarantined"] += 1
+            self.ledger.audit.append({"action": "QUARANTINE", "tenantId": tenant, "reason": reason,
+                                      "actor": "adapter", "time": now})
+
     # -------------------------------------------- operator plane (audited, ADR-0006)
+
+    def operator_lift_quarantine(self, tenant, actor, justification):
+        """After the tenant-level cause is fixed: release held events in order, via the deferred lane."""
+        q = self.quarantined.pop(tenant)
+        self.ledger.audit.append({"action": "LIFT_QUARANTINE", "tenantId": tenant, "actor": actor,
+                                  "justification": justification, "time": self.now})
+        self._rejections = defaultdict(deque, {k: v for k, v in self._rejections.items() if k[0] != tenant})
+        for env in sorted(q.held, key=lambda e: (e["customerId"], e["sequence"], e["revision"])):
+            self.ledger.status[key_of(env)] = "DEFERRED"
+            self.keys.deferred[env["customerId"]] += 1
+            self.broker.produce("contact.deferred", env, self.now)
 
     def operator_skip(self, customer, actor, justification, discard_held=False):
         # The blocking event keeps its REJECTED/FAILED result: it is already terminal (one per event).

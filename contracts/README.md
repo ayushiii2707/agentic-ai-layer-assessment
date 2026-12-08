@@ -87,7 +87,8 @@ in the audit log. A `fix` is a new revision, so it gets its own terminal result.
 | `RETRIES_EXHAUSTED` | TRANSIENT | no | `FAILED`, park |
 | `OUTCOME_UNKNOWN` | PROVIDER | no | `FAILED`, park: an attempt got no response over 20 h ago, so the provider may have forgotten its idempotency key; an operator decides |
 | `CUSTOMER_PARKED` | ORDERING | yes | `HELD` behind `blockedBy` |
-| `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its 1,000 cap; CRM may republish later |
+| `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its cap (1,000 per customer, 10,000 per quarantined tenant, 50,000 in total); CRM may republish later |
+| `TENANT_QUARANTINED` | ORDERING | yes | `HELD` behind the event that quarantined the tenant; released in order when an operator lifts the quarantine |
 | `CONSENT_NOT_GRANTED` | CONSENT | no | `SUPPRESSED` |
 | `QUIET_HOURS_EXPIRED` | EXPIRY | no | `EXPIRED`: quiet hours outlasted `expiresAt` |
 | `TTL_EXCEEDED` | EXPIRY | no | `EXPIRED` |

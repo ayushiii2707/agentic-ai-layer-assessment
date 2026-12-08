@@ -26,6 +26,8 @@ PARTITIONS = 48              # ADR-0001
 BUFFER_CAP = 2_000           # ADR-0004, per worker
 LANES = 2                    # input + deferred consumer groups
 HOLD_TOTAL = 50_000          # ADR-0002
+TENANT_HOLD_CAP = 10_000     # ADR-0002, quarantined tenant
+TENANT_MAX_RPS = 70          # A1: sustained ingress of one tenant
 REPLICATION = 3              # ADR-0001
 TX_PER_SEND = 2              # ADR-0003: SENDING, then outcome + outbox
 OUTBOX_PAUSE_ROWS = 250_000  # ADR-0003
@@ -88,6 +90,8 @@ def figures() -> list[Figure]:
         Figure("ledger_rows_horizon", INPUT_RPS * 86_400 * DEDUP_D / 1e6, "million rows",
                "8-day dedup horizon at the average rate"),
         Figure("hold_mb", HOLD_TOTAL * EVENT_KB / 1e3, "MB", "50,000 held events × 1.5 KB"),
+        Figure("tenant_hold_min", TENANT_HOLD_CAP / TENANT_MAX_RPS / 60, "min",
+               "10,000 held events ÷ 70 events/s, the most one tenant sustains"),
         Figure("outbox_pause_s", OUTBOX_PAUSE_ROWS / (egress * TX_PER_SEND), "s",
                "250,000 unrelayed rows ÷ 3,600 rows/s: relay lag tolerated before pausing"),
     ]
