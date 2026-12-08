@@ -8,6 +8,7 @@ read in one sitting. Its job is to turn the design's claims into checks that pas
 |------|----------|
 | [`adapter_model.py`](adapter_model.py) | Broker, partition worker (stages 1–8), ledger and outbox, customer state, GCRA limiter, circuit breaker, provider stub |
 | [`test_scenarios.py`](test_scenarios.py) | One test class per claim |
+| [`capacity.py`](capacity.py), [`test_capacity.py`](test_capacity.py) | Every figure in [`../docs/capacity.md`](../docs/capacity.md), computed; the test fails if the document and the code disagree |
 
 Each class in the model maps to a box in [`../diagrams/component.svg`](../diagrams/component.svg)
 and to the ADR that decides it. Statuses, reason codes and the limiter settings (90 req/s, burst 10)
