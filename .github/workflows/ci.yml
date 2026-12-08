@@ -18,12 +18,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: make install
-      - name: Diagrams are up to date
-        run: python diagrams/src/flows.py --check
-      - run: make test
+      - name: Guardrails (suites, diagram sync, links, attribution, commit messages)
+        run: make check BASE=${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~0' }}
