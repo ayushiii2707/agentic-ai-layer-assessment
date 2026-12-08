@@ -22,6 +22,13 @@ leaves HOL blocking in place.
 2. **Record key = `tenantId:customerId`**, so all events of one customer land in one partition, in
    publish order. **48 partitions** on the input topic. That is sized for consumer parallelism and
    future growth, not bytes: 1,000 × 1.5 KB = 1.5 MB/s.
+   **The partition count is never changed in place.** Adding partitions changes which partition
+   a key hashes to, so a customer's next event could be consumed from a new partition before its
+   earlier events finish on the old one: a silent order violation. Growth beyond 48 uses a new
+   topic, `crm.contact.requested.v2`, with more partitions. The CRM switches publishing to it, and
+   the adapter starts consuming it only once its lag on the old topic is zero, so each customer's
+   old events finish before any new one starts. A brief pause in delivery is the cost; order is
+   kept.
 3. **Consume with key-level concurrency.** The adapter wraps the consumer in the Confluent
    Parallel Consumer pattern with `ordering = KEY`. Different customers in the same partition
    are processed concurrently, while each customer has **at most one event in flight**.
