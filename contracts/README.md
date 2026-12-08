@@ -60,10 +60,12 @@ compliance need:
 | `HELD` | ✗ | stays parked | Waiting behind the event in `blockedBy`; later gets exactly one terminal result |
 | `SUPPRESSED` | ✓ | continues | Consent denied or withdrawn (live cache or snapshot) |
 | `EXPIRED` | ✓ | continues | `expiresAt` passed while waiting (outage, quiet hours, parking) |
-| `SKIPPED` | ✓ | released | Operator decision, with an audited justification |
+| `SKIPPED` | ✓ | continues | A held event the operator discarded (`OPERATOR_SKIPPED`), or a stale re-emit (`STALE_SEQUENCE`) |
 | `FAILED` | ✓ | **parked** | Transient errors outlasted 5 attempts while the breaker was *closed* (outage time is not counted) |
 
-Every `(eventId, revision)` produces **exactly one** terminal result.
+Every `(eventId, revision)` produces **exactly one** terminal result. An operator `skip` therefore
+emits nothing for the blocking event, which already ended as `REJECTED` or `FAILED`; it is recorded
+in the audit log. A `fix` is a new revision, so it gets its own terminal result.
 
 ## Reason codes
 
@@ -83,7 +85,8 @@ Every `(eventId, revision)` produces **exactly one** terminal result.
 | `CONSENT_NOT_GRANTED` | CONSENT | no | `SUPPRESSED` |
 | `QUIET_HOURS_EXPIRED` | EXPIRY | no | `EXPIRED`: quiet hours outlasted `expiresAt` |
 | `TTL_EXCEEDED` | EXPIRY | no | `EXPIRED` |
-| `OPERATOR_SKIPPED` | OPERATOR | no | `SKIPPED` |
+| `STALE_SEQUENCE` | ORDERING | no | `SKIPPED`: new id with `sequence` ≤ the customer's last terminal sequence |
+| `OPERATOR_SKIPPED` | OPERATOR | no | `SKIPPED`: held event discarded by an audited `skip` with `discardHeld` |
 
 Reasons carry field **names**, never values. The contract tests assert that no example result
 contains a parameter value or contact point.
