@@ -63,6 +63,11 @@ compliance need:
 | `SKIPPED` | ✓ | continues | A held event the operator discarded (`OPERATOR_SKIPPED`), or a stale re-emit (`STALE_SEQUENCE`) |
 | `FAILED` | ✓ | **parked** | Transient errors outlasted 5 attempts while the breaker was *closed* (outage time is not counted) |
 
+`ACCEPTED` means the provider **accepted the request**, not that the handset received it. Delivery
+receipts (delivered, read, undeliverable) arrive later through provider webhooks, which belong to
+the provider integration, not to this adapter. They can be added to v1 as new, non-terminal
+statuses, a backward-compatible minor version.
+
 Every `(eventId, revision)` produces **exactly one** terminal result. An operator `skip` therefore
 emits nothing for the blocking event, which already ended as `REJECTED` or `FAILED`; it is recorded
 in the audit log. A `fix` is a new revision, so it gets its own terminal result.
