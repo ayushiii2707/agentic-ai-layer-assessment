@@ -1,0 +1,54 @@
+{
+  "$comment": "Guardrail configuration read by scripts/check_repo.py. See AGENTS.md section 3.",
+  "protectedBranches": [
+    "main"
+  ],
+  "mergeStrategy": "fast-forward",
+  "branchPrefixes": [
+    "feat/",
+    "fix/",
+    "docs/",
+    "test/",
+    "chore/",
+    "build/",
+    "ci/"
+  ],
+  "commitTypes": [
+    "feat",
+    "fix",
+    "docs",
+    "test",
+    "build",
+    "ci",
+    "chore"
+  ],
+  "commitSubjectMaxLength": 72,
+  "commitBodyRequiredExceptTypes": [],
+  "maxDesignPages": 2,
+  "attributionTerms": {
+    "$comment": "Base64 so that the check does not match its own configuration.",
+    "base64": [
+      "Y2xhdWRl",
+      "YW50aHJvcGlj",
+      "Y28tYXV0aG9yZWQtYnk="
+    ]
+  },
+  "markdownRoots": [
+    "README.md",
+    "AGENTS.md",
+    "agents",
+    "docs",
+    "contracts",
+    "diagrams",
+    "verification"
+  ],
+  "requiredChecks": [
+    "contracts",
+    "diagrams",
+    "verification",
+    "diagram-sync",
+    "links",
+    "attribution",
+    "commit-messages"
+  ]
+}

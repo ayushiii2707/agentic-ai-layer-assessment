@@ -1,6 +1,7 @@
 PYTHON ?= python3
+BASE ?= origin/main
 
-.PHONY: help install test test-contracts test-diagrams test-verification diagrams capacity pdf
+.PHONY: help install test test-contracts test-diagrams test-verification diagrams capacity pdf check check-repo check-commits
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -27,3 +28,12 @@ capacity: ## Print every capacity figure with its derivation
 
 pdf: ## Render docs/design.pdf (max two pages, enforced) and docs/submission.pdf with headless Chrome
 	$(PYTHON) docs/src/build_pdf.py
+
+check: test check-repo ## Every guardrail in AGENTS.md: suites, diagram sync, links, attribution, commit messages
+	$(PYTHON) diagrams/src/flows.py --check
+
+check-repo: ## Links, attribution text, design page count, and commit messages in BASE..HEAD
+	$(PYTHON) scripts/check_repo.py --range $(BASE)..HEAD
+
+check-commits: ## Replay `make check` at every commit in BASE..HEAD
+	PYTHON=$(PYTHON) sh scripts/check_commits.sh $(BASE)
