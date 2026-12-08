@@ -1,0 +1,50 @@
+# ADR-0001: Kafka with key-level parallel consumption
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+
+## Context
+
+Events must reach the provider in order **per customer**, not globally. Input is at-least-once
+at up to 1,000 events/s with 3,000/s bursts. The provider can be slow (p99 ≈ 1 s) or down for
+30 minutes, so the input side must also be able to **hold a large, bounded backlog** and
+**replay** by time.
+
+With a plain consumer group, one partition is processed sequentially: a slow or failing event
+blocks every customer hashed to that partition (head-of-line blocking). Avoiding that by
+partition count alone needs P ≥ λ·W = 1,000 × 1 s = 1,000 partitions, which is costly and still
+leaves HOL blocking in place.
+
+## Decision
+
+1. **Broker: Apache Kafka**, on *Google Cloud Managed Service for Apache Kafka* (GA; IAM-based
+   SASL or mTLS, CMEK, schema-registry API, managed Kafka Connect).
+2. **Record key = `tenantId:customerId`**, so all events of one customer land in one partition, in
+   publish order. **48 partitions** on the input topic. That is sized for consumer parallelism and
+   future growth, not bytes: 1,000 × 1.5 KB = 1.5 MB/s.
+3. **Consume with key-level concurrency.** The adapter wraps the consumer in the Confluent
+   Parallel Consumer pattern with `ordering = KEY`. Different customers in the same partition
+   are processed concurrently, while each customer has **at most one event in flight**.
+4. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
+   is terminal, durably parked, or durably redirected (ADR-0002, ADR-0004), so a poison event never
+   "sticks" the committed offset.
+
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **Pub/Sub with ordering keys** | Close second. But a redelivery triggers redelivery of *all later messages for that key, even acknowledged ones*. The docs state that unacked messages for one key *can delay delivery for other keys*. Its dead-letter forwarding *may not preserve order*. And there is no consumer-side `pause()`, only flow control. Order on the poison path would have to be enforced by the application anyway. |
+| **SQS FIFO / Azure Service Bus sessions** | Per-group FIFO is good. But both **break order on dead-lettering**: AWS states plainly *"don't use a dead-letter queue with a FIFO queue if you don't want to break the exact order"*. Retention and time-based replay are weaker than Kafka's. |
+| **Kafka share groups (KIP-932, GA in Kafka 4.2)** | Queue semantics with per-record ack, but **no ordering across batches or redeliveries**. That fails the core requirement. |
+| **Plain Kafka consumer, 1,000 partitions** | Removes concurrency limits but keeps partition-level HOL blocking and multiplies broker overhead. |
+
+## Consequences
+
+- ➕ The broker's retention (7 days) is the **only** large buffer. A 30-min outage at 1,000/s is
+  ≈ 1.8 M events ≈ 2.7 GB, about 0.3 % of retention capacity. Replay by offset or time is native.
+- ➕ Throughput scales with *distinct keys*, not partitions. Scaling out = adding pods; Kafka
+  rebalances partitions across them.
+- ➖ The key-level consumer keeps per-partition state in memory; it must be rebuilt after a
+  rebalance. The durable **customer state table** (ADR-0002) is the source of truth, so a new
+  owner reloads parked and deferred customers before resuming the partition.
+- ➖ Kafka is more to operate than Pub/Sub; the managed service removes broker operations.
