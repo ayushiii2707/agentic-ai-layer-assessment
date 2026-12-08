@@ -33,7 +33,10 @@ match [`../contracts`](../contracts/README.md) and [ADR-0004](../docs/adr/0004-b
 | `CrashMidFlight` | A worker dies with calls in flight: the redelivered events reuse their `Idempotency-Key`, so the provider sees each one once |
 | `RelayStopped` | The result relay stops for 30 s: fetching pauses, unrelayed outbox rows stay under the pause threshold plus the in-memory buffers, the backlog waits in Kafka, and every event is delivered after the relay recovers |
 | `HotTenant` | One tenant floods at 2,000/s: it is redirected to the deferred lane and stays under its limit, while other tenants' p99 latency stays under 2 s |
-| `PolicyOutcomes` | Revoked consent gives `SUPPRESSED` without parking; an `INDEPENDENT` tenant lets E3 proceed; a provider `422` parks with `PROVIDER_REJECTED`; an expired event is not sent; a stale re-emit ends `SKIPPED` (`STALE_SEQUENCE`); held events are capped (`PARKED_OVERFLOW`); every status and reason code comes from the [contract catalogue](../contracts/README.md#reason-codes) |
+| `HotCustomer` | A CRM loop sends 600 events for one customer at 1,000/s: the flood moves to the deferred lane, arrives in exact sequence, and partition neighbours keep p99 under 2 s |
+| `TenantWideFault` | A tenant's template is withdrawn: fewer than 40 of its 300 customers park before the tenant is quarantined; healthy tenants are untouched; after the fix and an audited lift every held event is delivered in order |
+| `LostResponses` | Calls are delivered but their responses lost, then an outage outlasts the provider's key window: the events end `FAILED` / `OUTCOME_UNKNOWN` instead of being re-sent; a control run without the cutoff duplicates |
+| `PolicyOutcomes` | Revoked consent gives `SUPPRESSED` without parking; an `INDEPENDENT` tenant lets E3 proceed; a provider `422` parks with `PROVIDER_REJECTED`; an expired event is not sent; a stale re-emit ends `SKIPPED` (`STALE_SEQUENCE`); held events are capped (`PARKED_OVERFLOW`); a reused event id is sent once and flagged; an erased customer's held and queued events end `SUPPRESSED` unsent; every status and reason code comes from the [contract catalogue](../contracts/README.md#reason-codes) |
 
 Scale is reduced where it does not change the behaviour: 12 partitions instead of 48, and a 2-minute
 outage instead of 30. Full-scale figures follow from assumption A1 in
@@ -47,9 +50,10 @@ Stated so that no claim is implied that is not checked here:
 - **Quiet hours** and the **consent cache** feed (consent is modelled as a revocation lookup).
 - **AIMD concurrency**, the **10 % retry budget** and the **20 % replay share**: the GCRA limiter
   and the breaker alone keep the limit, which is the stronger claim.
-- **Redis or Cloud SQL failure**, and Kafka rebalancing beyond a single worker crash.
+- **Redis or Cloud SQL failure**, and Kafka rebalancing beyond a single worker crash. Fencing of a
+  paused worker is modelled only as discarding responses for an older worker generation.
 - **Transport and security** (IAM, mTLS, encryption): covered by ADR-0005, not by simulation.
 
 ```bash
-make test-verification     # about 15 s
+make test-verification     # about 40 s
 ```
