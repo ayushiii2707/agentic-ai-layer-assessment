@@ -87,6 +87,15 @@ Validation happens in layers:
 - An **append-only application audit log** records every operator or assistant action: who,
   what, which event ids, why, the before and after state, and the approval chain.
 
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **Trust the consent snapshot in the envelope** | It can be over an hour old after an outage (67.5 min in the worst case, per the capacity model), or days old after parking; a withdrawal in the meantime would be ignored, contrary to GDPR Art. 7(3). |
+| **Call a CRM consent API before every send** | Makes every send depend on CRM availability and adds ~1,800 calls/s of load. The compacted consent stream plus a local cache gives the same freshness without the coupling. |
+| **Tokenise contact points in a vault and detokenise at send** | Stronger isolation, but a second hot-path dependency at 1,800 calls/s. Field-level encryption of stored copies is chosen now; a vault remains an upgrade path. |
+| **Provider keys in environment variables or config** | Leak through dumps, logs and images, and cannot be rotated without a deploy. Secret Manager with short-lived tokens is used instead. |
+
 ## Consequences
 
 - ➕ The adapter cannot send to a customer who withdrew consent, even after a 30-minute outage or

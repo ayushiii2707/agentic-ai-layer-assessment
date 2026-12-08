@@ -111,6 +111,16 @@ the verifier or the human rejects.
 breaker, pause/resume and the deferred-lane redirect adjust the system without humans. The
 assistant handles only what needs judgement.
 
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **An autonomous agent that resolves parked customers itself** | It would write customer-facing messages without accountability, could invent parameter values, and would be one prompt injection away from mass sends. Judgement is useful; authority is not needed. |
+| **No assistant: manual triage only** | Correct but slow. A contract change upstream parks hundreds of customers at once, and reading each one is the dominant cost of recovery. |
+| **Rule-based remediation only** | Handles known patterns well and is kept: the verifier is rules. It cannot diagnose a new upstream change, which is where the time goes. |
+| **Replay by re-publishing to the input topic** | Interleaves with live traffic, bypasses the 20 % replay share, and makes replays indistinguishable in metrics. The deferred lane with `replayid` avoids all three. |
+| **Replay straight to the provider** | Bypasses dedup, consent and the limiter: exactly the guard rails replay most needs. |
+
 ## Consequences
 
 - ➕ Mean time to resolve a parked customer drops from "someone reads logs" to "someone clicks

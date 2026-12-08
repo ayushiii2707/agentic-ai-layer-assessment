@@ -84,6 +84,17 @@ that:
 - Priority chooses **between customers**, never within one: a customer's transactional event never
   overtakes that customer's earlier marketing event.
 
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **React to `429` only, with no client-side limiter** | Exceeds the provider's limit by design, wastes quota on rejected calls, and providers may penalise persistent offenders. The brief asks for the limit to be respected, not discovered. |
+| **A local token bucket per pod** | N pods each at the full rate exceed the limit; splitting the rate statically wastes capacity whenever load is skewed across pods. One shared GCRA key per tenant is exact. |
+| **Sliding-window counters** | Several keys or sorted sets per tenant and more Redis work per call; GCRA needs one key and one atomic script, and expresses rate and burst directly. |
+| **Fixed concurrency** | Cannot adapt when the provider slows down; AIMD lowers concurrency when latency or `429`s rise. |
+| **Delayed retry topics** | Reorder events and form an unbounded queue (ADR-0002). Back-pressure leaves the backlog in the input topic instead. |
+| **One topic per tenant** | Strong isolation, but a topic per tenant to create, secure and monitor. The deferred lane gives isolation only to the tenant that needs it, when it needs it. |
+
 ## Consequences
 
 - ➕ The provider limit is never exceeded by construction: limiter plus burst ≤ 100 in any 1 s

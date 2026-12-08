@@ -85,6 +85,16 @@ deferred lane instead.
 - `INDEPENDENT` → E2 goes to the DLQ but E3 proceeds. This is for tenants whose events are
   self-contained (assumption A5).
 
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **Retry E2 in place, or stop on error** | E2 is deterministic: no retry can succeed, so C123 (and, with a plain consumer, the whole partition) waits for ever. This is the "repeatedly fails" loop the scenario describes. |
+| **Broker DLQ or delayed retry topics** (Uber-style `retry-N`, Pub/Sub / SQS / Service Bus DLQs) | E2 moves aside and E3 overtakes it, which breaks the per-customer order A5 requires. Delayed retry topics also become an unbounded queue. |
+| **Drop E2 automatically and continue** | E3 may depend on E2 (A5), and the customer silently loses a message. A skip is legitimate only as an audited human decision. |
+| **Park the partition or the tenant** | Same correctness, far larger blast radius: thousands of healthy customers wait for one bad event. |
+| **Hold later events in memory** | Lost on a crash or rebalance, and unbounded. The hold list is durable, capped and survives any pod. |
+
 ## Consequences
 
 - ➕ The mandatory scenario resolves with no blocked partition, no lost event, and no reordering.

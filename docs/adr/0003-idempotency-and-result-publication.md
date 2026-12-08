@@ -87,6 +87,16 @@ which can fill the disk. Neither is acceptable, so:
 - `max_slot_wal_keep_size` caps the retained write-ahead log, so a stuck connector can never take
   the database down with it.
 
+## Alternatives considered
+
+| Option | Why not chosen |
+|--------|----------------|
+| **Kafka exactly-once (transactions)** | Covers consume-transform-produce between Kafka topics only. The side effect here is an HTTP call, which no Kafka transaction can include. |
+| **Dedup in Redis with a TTL** | Not in the same transaction as the outcome, and eviction under memory pressure silently re-opens the duplicate window. The ledger is durable and transactional. |
+| **Publish results straight to Kafka after the ledger write** | A dual write: a crash between the two loses the result or, on retry, duplicates it. The outbox makes the two one transaction. |
+| **A polling outbox publisher** | Custom code, polling load on the database and its own failure modes. The managed CDC connector reads the write-ahead log instead. |
+| **Spanner for the ledger** | Unnecessary at ~3,600 transactions/s; it remains the path if the tenant count grows tenfold. |
+
 ## Consequences
 
 - ➕ No duplicate sends, and no lost or duplicate results, under any crash point. The
