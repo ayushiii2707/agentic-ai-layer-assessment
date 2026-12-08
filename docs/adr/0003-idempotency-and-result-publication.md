@@ -32,8 +32,11 @@ An event whose ledger status is terminal or `HELD` is dropped on redelivery.
 
 `customer_state.last_sequence` is the high-water mark.
 
-- An event with `sequence ≤ last_sequence` and a **new** id is a stale re-emit: it is dropped and
-  counted.
+- An event with `sequence ≤ last_sequence` and a **new** id is a stale re-emit. It is not sent; it
+  ends as `SKIPPED` with reason `STALE_SEQUENCE` and is counted, so the CRM still receives exactly
+  one terminal result for it.
+- `last_sequence` advances only when an event reaches a terminal status, never on fetch, so a
+  re-fetch after a crash is not mistaken for a stale re-emit.
 - `sequence > last + 1` is a **gap**. It is counted and alerted, but **does not block**: an
   upstream gap must not stall the customer forever.
 

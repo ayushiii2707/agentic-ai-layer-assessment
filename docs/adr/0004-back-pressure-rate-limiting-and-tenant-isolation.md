@@ -38,8 +38,9 @@ or database into an uncontrolled queue"*, and that unrelated customers are never
 
 - **Exponential backoff with full jitter**: `sleep = rand(0, min(30 s, 0.2 s · 2ⁿ))`.
 - An event gets up to **5 attempts while the breaker is closed**.
-- Time spent while the breaker is open does **not** use up attempts, so a 30-minute outage
-  dead-letters nothing.
+- Time spent while the breaker is open does **not** use up attempts, and neither does the failure
+  that opens it, so a 30-minute outage dead-letters nothing. Attempts measure isolated failures of
+  one event; an outage is measured by the breaker and bounded by `expiresAt`.
 - Each event carries an `expiresAt`. Once past it, the event ends as `EXPIRED` instead of being
   sent late.
 - The retry budget is 10 % of a tenant's calls.
