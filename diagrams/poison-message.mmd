@@ -36,8 +36,10 @@ sequenceDiagram
   RT->>AI: REJECTED result (reason code) triggers triage
   AI->>DB: read redacted DLQ record + cohort with the same reason
   DB-->>AI: 212 customers in T-042 · field appointmentTime
-  AI->>AI: diagnose: CRM sends v2 parameters to template v3<br/>propose FIX with CRM-supplied appointmentTime
-  AI->>OP: proposal: FIX · cohort 212 · confidence 0.9 · no write access
+  AI->>AI: diagnose: CRM sends v2 parameters to template v3<br/>propose FIX · field appointmentTime · value from CRM (never invented)
+  AI->>DB: verifier (deterministic): recount cohort in SQL · fields = missing required
+  DB-->>AI: PASSED · cohort 212
+  AI->>OP: proposal: FIX · cohort 212 · confidence 0.9 · verified · no write access
   OP->>OP: review · approve (second approver for a cohort)
   OP->>DB: Operator API fix(C123): E2 rev 1 validated · one transaction:<br/>C123 PARKED → DEFERRED (count 2) · outbox release rows · audit
   DB->>K: Debezium CDC: [E2 rev 1, E3] → deferred.v1 in sequence order
