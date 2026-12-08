@@ -15,6 +15,7 @@ security:
 
 tags:
   - name: parked
+  - name: events
   - name: replays
 
 paths:
@@ -88,6 +89,23 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Invalid' }
       x-required-role: adapter.operator
+
+  /v1/tenants/{tenantId}/events/{eventId}:
+    get:
+      tags: [events]
+      operationId: getEventHistory
+      summary: What happened to event X? Every revision, status transition, attempt count and trace id.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The event's history from the ledger (redacted; no parameter values or contact points).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventHistory' }
+        '404': { $ref: '#/components/responses/NotFound' }
+      x-required-role: adapter.viewer
 
   /v1/replays:
     post:
@@ -166,6 +184,11 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: No such event for this tenant within the 8-day dedup horizon.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Invalid:
       description: The corrected event still fails validation.
       content:
@@ -189,6 +212,41 @@ components:
               type: boolean
               default: false
               description: End held events as SKIPPED (OPERATOR_SKIPPED) instead of releasing them.
+
+    EventHistory:
+      type: object
+      required: [eventId, customerRef, sequence, revisions]
+      properties:
+        eventId: { type: string, format: uuid }
+        customerRef: { type: string }
+        sequence: { type: string, pattern: '^[0-9]{12}$' }
+        traceId: { type: string, pattern: '^[0-9a-f]{32}$', description: Opens the end-to-end trace. }
+        revisions:
+          type: array
+          items:
+            type: object
+            required: [revision, status, terminal, attempts, transitions]
+            properties:
+              revision: { type: integer, minimum: 0 }
+              status: { type: string, enum: [RECEIVED, SENDING, DEFERRED, HELD, ACCEPTED, REJECTED, SUPPRESSED, EXPIRED, SKIPPED, FAILED] }
+              terminal: { type: boolean }
+              attempts: { type: integer, minimum: 0 }
+              blockedBy: { type: string, format: uuid }
+              reason:
+                type: object
+                properties:
+                  code: { type: string }
+                  fields: { type: array, items: { type: string } }
+              providerMessageId: { type: string }
+              transitions:
+                type: array
+                items:
+                  type: object
+                  required: [status, at]
+                  properties:
+                    status: { type: string }
+                    at: { type: string, format: date-time }
+                    replayId: { type: string }
 
     ParkedCustomer:
       type: object

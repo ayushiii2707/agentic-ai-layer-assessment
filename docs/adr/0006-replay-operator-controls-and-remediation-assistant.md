@@ -21,6 +21,7 @@ newer, or flood the provider during recovery.
 | Endpoint | Scope | Guard rails |
 |----------|-------|-------------|
 | `GET /v1/tenants/{tenantId}/parked` | parked customers of a tenant | grouped by reason, with blast radius |
+| `GET /v1/tenants/{tenantId}/events/{eventId}` | one event | answers "what happened to event X?": every revision, transition, attempt and the trace id; redacted |
 | `POST /v1/tenants/{tenantId}/parked/{customerRef}:skip` | release without the blocking event | justification required; optional `discardHeld` ends held events as `SKIPPED` instead |
 | `POST /v1/tenants/{tenantId}/parked/{customerRef}:fix` | supersede the blocking event with a corrected revision, then release | validated before anything changes; an invalid fix returns `422` |
 | `POST /v1/replays` | by `eventIds[]`, by `customerRef`, or by `tenantId + [from, to)` time range | **dry run by default**: it returns counts by status and the expected drain time; execution needs a second approver when > 100 events |
