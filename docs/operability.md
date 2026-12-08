@@ -42,7 +42,7 @@ tens of series per metric.
 | Backlog | `adapter_lag_seconds{topic,partition}`, the age of the oldest unread event, which reads in time rather than counts; `adapter_buffered_events{lane}`, `adapter_consumer_paused{reason}` |
 | Provider | `adapter_provider_requests_total{code}`, `adapter_provider_latency_seconds`, `adapter_provider_idempotent_replays_total` |
 | Control loops | `adapter_limiter_wait_seconds`, `adapter_inflight`, `adapter_aimd_limit`, `adapter_breaker_state` |
-| Poison and isolation | `adapter_parked_customers{reason}`, `adapter_held_events`, `adapter_park_age_seconds`, `adapter_deferred_customers` |
+| Poison and isolation | `adapter_parked_customers{reason}`, `adapter_held_events`, `adapter_park_age_seconds`, `adapter_deferred_customers`, `adapter_quarantined_tenants`, `adapter_event_id_conflicts_total`, `adapter_erasure_suppressed_total` |
 | Dependencies | `adapter_outbox_unrelayed_rows`, `adapter_consent_cache_age_seconds`, `adapter_registry_lookup_errors_total`, `adapter_sequence_gaps_total` |
 | Operator plane | `adapter_replay_events_total{replay_id}`, `assistant_proposals_total{action,verification}`, `assistant_acceptance_ratio` |
 

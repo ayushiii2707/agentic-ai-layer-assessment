@@ -14,6 +14,8 @@ advice; retention periods marked *policy* are assumptions for the organisation t
 | Template parameters (names, appointment times) | Same as above | Same | Same |
 | Customer id | Topics, ledger, customer state | CMEK; replaced by `customerRef` (HMAC) in logs, metrics and traces | Ledger 8 days; customer state while non-active |
 | Consent state | Consent topic (compacted), Redis cache | CMEK; read-only to the adapter | Latest value per customer, channel and purpose |
+| Payload hash (`payload_sha256`) | Ledger | A one-way hash of the event content, kept only to detect a reused event id; never logged or published | Ledger 8 days |
+| Erasure tombstone | Ledger database | Keyed hash (HMAC) of `tenantId:customerId`, nothing else; it exists only so that queued copies are never sent | 8 days, longer than any broker copy |
 | Operator actions | Append-only audit log | Write-once; access logged | 13 months (*policy*) |
 | Reason codes and field names | Result topic, DLQ summary, assistant inputs | No values by construction (contract tests assert it) | 30 days on the result topic |
 
