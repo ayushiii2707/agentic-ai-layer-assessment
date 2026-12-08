@@ -1,0 +1,34 @@
+{
+  "specversion": "1.0",
+  "id": "e315d6d5-a6b7-5e38-b946-1503d83cdd55",
+  "source": "//integration.example.com/contact-adapter",
+  "type": "com.example.integration.contact.delivery-result.v1",
+  "subject": "C123",
+  "time": "2026-12-08T10:15:30.402Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://schemas.example.com/integration/delivery-result/1.0.0",
+  "tenantid": "T-042",
+  "partitionkey": "T-042:C123",
+  "sequence": "000000000041",
+  "causationid": "0193a4f0-6b2c-7d10-9e01-0000000000e1",
+  "correlationid": "0193a4f0-6a00-7c00-8b00-00000000c123",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4711-00f067aa0ba902b1-01",
+  "data": {
+    "eventId": "0193a4f0-6b2c-7d10-9e01-0000000000e1",
+    "customerId": "C123",
+    "revision": 0,
+    "status": "ACCEPTED",
+    "terminal": true,
+    "provider": {
+      "messageId": "pm_01JF3Q8ZC2",
+      "httpStatus": 202
+    },
+    "attempts": 1,
+    "receivedAt": "2026-12-08T10:15:30.120Z",
+    "completedAt": "2026-12-08T10:15:30.402Z",
+    "endToEndLatencyMs": 282,
+    "adapter": {
+      "version": "1.4.2"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "specversion": "1.0",
+  "id": "c22eae5e-70e1-5d6a-b279-7fbd0f77e72d",
+  "source": "//integration.example.com/contact-adapter",
+  "type": "com.example.integration.contact.delivery-result.v1",
+  "subject": "C123",
+  "time": "2026-12-08T10:16:02.461Z",
+  "datacontenttype": "application/json",
+  "dataschema": "https://schemas.example.com/integration/delivery-result/1.0.0",
+  "tenantid": "T-042",
+  "partitionkey": "T-042:C123",
+  "sequence": "000000000043",
+  "causationid": "0193a4f0-6b2c-7d10-9e01-0000000000e3",
+  "correlationid": "0193a4f0-6a00-7c00-8b00-00000000c123",
+  "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4733-00f067aa0ba902b3-01",
+  "data": {
+    "eventId": "0193a4f0-6b2c-7d10-9e01-0000000000e3",
+    "customerId": "C123",
+    "revision": 0,
+    "status": "HELD",
+    "terminal": false,
+    "reason": {
+      "code": "CUSTOMER_PARKED",
+      "category": "ORDERING",
+      "retryable": true
+    },
+    "blockedBy": "0193a4f0-6b2c-7d10-9e01-0000000000e2",
+    "attempts": 0,
+    "receivedAt": "2026-12-08T10:16:02.450Z",
+    "completedAt": "2026-12-08T10:16:02.461Z",
+    "adapter": {
+      "version": "1.4.2"
+    }
+  }
+}
