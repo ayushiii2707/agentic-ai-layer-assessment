@@ -56,12 +56,16 @@ Everything above, with the diagrams and sample JSON as appendices, is also in on
 | [`contracts/`](contracts/README.md) | Input envelope and result event schemas, C123 examples, AsyncAPI and operator OpenAPI |
 | [`diagrams/`](diagrams/README.md) | Component view, normal-flow and poison-message sequences |
 | [`verification/`](verification/README.md) | Executable reference model and scenario tests that prove the design's claims |
+| [`AGENTS.md`](AGENTS.md), [`agents/`](agents/memory.md) | Working agreement: the loop, role guides, playbook, guardrail settings and project memory |
+| [`scripts/`](scripts/check_repo.py) | Guardrail checks run by `make check` and CI |
 
 ## Running the checks
 
 ```bash
 make install   # jsonschema, PyYAML
-make test      # contracts, diagrams and verification suites; CI runs the same on every pull request
+make test      # contracts, diagrams and verification suites
+make check     # every guardrail: suites, diagram sync, links, attribution, commit messages; CI runs it
+make check-commits  # replay make check at every commit on the branch
 make pdf       # rebuild docs/design.pdf and docs/submission.pdf (needs Chrome or Chromium)
 ```
 
