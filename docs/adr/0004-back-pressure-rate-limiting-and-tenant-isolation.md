@@ -1,0 +1,86 @@
+# ADR-0004: Back-pressure, rate limiting and tenant isolation
+
+- **Status:** Accepted
+- **Date:** 2026-12-08
+
+## Context
+
+The provider allows **100 req/s per tenant**, returns `429` and `5xx`, and may be down for
+**30 minutes**. The brief requires that we *"respect the provider limit without turning the broker
+or database into an uncontrolled queue"*, and that unrelated customers are never blocked.
+
+## Decision
+
+### 1. Per-tenant rate limiter (GCRA)
+
+- One **GCRA** limiter per tenant, held in Memorystore for Redis Cluster and updated atomically
+  with a Lua script. It is shared by all pods.
+- It is configured at **90 req/s with a burst of 10**, so no 1-second window can exceed 100.
+- If Redis is unavailable, each pod **fails closed** to a local quota of `90 / pod_count`.
+- A `429` sets the tenant's `not_before = now + Retry-After` in Redis, so **every** pod backs off,
+  not just the one that was throttled.
+
+### 2. Adaptive concurrency (AIMD) per tenant
+
+- In-flight requests per tenant are capped by Little's law: 100 req/s × 1 s p99 = **100**.
+- The cap rises by 1 on each success and is multiplied by 0.7 on a `429` or when latency
+  exceeds 2× its baseline.
+- This keeps a slow provider from filling the connection pools.
+
+### 3. Circuit breaker per tenant
+
+- **Opens** on 5 consecutive failures, or on ≥ 50 % `5xx`/timeouts over at least 20 calls in 30 s.
+- While open, it sends **one probe** after 2 s. The wait doubles after each failed probe, up to
+  60 s.
+- A `429` is **not** a breaker failure; it is rate feedback for the limiter.
+
+### 4. Retries
+
+- **Exponential backoff with full jitter**: `sleep = rand(0, min(30 s, 0.2 s · 2ⁿ))`.
+- An event gets up to **5 attempts while the breaker is closed**.
+- Time spent while the breaker is open does **not** use up attempts, so a 30-minute outage
+  dead-letters nothing.
+- Each event carries an `expiresAt`. Once past it, the event ends as `EXPIRED` instead of being
+  sent late.
+- The retry budget is 10 % of a tenant's calls.
+
+### 5. Back-pressure to the broker, so retention is the queue
+
+- Each worker holds at most **2,000** records in memory. At that point it **pauses fetching**,
+  using `consumer.pause()` while still calling `poll()`, so the group does not rebalance.
+- Unread events simply stay in Kafka, where retention is sized at 7 days, roughly 400× the
+  worst-case outage backlog.
+- **No unbounded retry topic and no database queue exists anywhere in the design.**
+
+### 6. Tenant isolation: the deferred lane
+
+A partition carries many tenants. If one tenant is over quota or its breaker is open, its queued
+events could fill the worker's buffer and stall healthy tenants on the same partition. To prevent
+that:
+
+- Past **400 buffered events for one tenant in one worker**, that tenant's *new* events are
+  **redirected** to `adapter.contact.deferred.v1`, keyed the same way. Each affected customer is
+  marked `DEFERRED` with a count.
+- While a customer's count is above zero, **all** its later events follow it to the deferred lane,
+  so order is preserved.
+- A separate consumer group drains the deferred lane through the same limiter.
+- The deferred topic has the same retention bound, so the backlog moves from one bounded log to
+  another bounded log.
+- During a **global** outage (≥ 50 % of breakers open) redirecting is pointless. Workers simply
+  pause, and the backlog stays in the input topic.
+
+### 7. Priority during drain
+
+- The input envelope carries `purpose`. `TRANSACTIONAL` and `INFORMATIONAL` events take limiter
+  tokens before `MARKETING` events, using weighted fair queuing within a tenant.
+- An expired OTP is worse than a late promotion, so time-sensitive messages go first when
+  capacity is scarce.
+
+## Consequences
+
+- ➕ The provider limit is never exceeded by construction: limiter plus burst ≤ 100 in any 1 s
+  window. The verification model asserts the maximum observed rate.
+- ➕ A hot or broken tenant cannot starve others. The verification model asserts that healthy
+  tenants' latency stays flat while one tenant runs at 4× its quota.
+- ➖ Redis is on the hot path. It is a regional HA cluster, and the fail-closed local quota keeps
+  the system correct, if slower, without it.
