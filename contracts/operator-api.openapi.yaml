@@ -205,16 +205,40 @@ components:
           $ref: '#/components/schemas/RemediationProposal'
 
     RemediationProposal:
+      description: >-
+        Advisory only. The assistant never sees or proposes parameter values: a FIX names the fields
+        that need values and where those values must come from. Cohort size and verification are
+        computed by deterministic code, not by the model.
       type: object
-      required: [proposalId, diagnosis, proposedAction, confidence, evidence]
+      required: [proposalId, diagnosis, proposedAction, confidence, evidence, cohortSize, verification, model]
       properties:
         proposalId: { type: string }
         diagnosis: { type: string, maxLength: 1000 }
-        cohortSize: { type: integer, minimum: 1 }
+        cohortSize: { type: integer, minimum: 1, description: Counted by a SQL query over parked customers with the same reason and fields. }
         proposedAction: { type: string, enum: [SKIP, FIX, WAIT_FOR_UPSTREAM, ESCALATE_TO_CRM_TEAM] }
-        parametersPatch: { type: object }
+        fix:
+          type: object
+          description: Present only when proposedAction is FIX.
+          required: [fields, valueSource]
+          properties:
+            fields: { type: array, items: { type: string }, minItems: 1, maxItems: 30 }
+            valueSource: { type: string, enum: [CRM_REPUBLISH, OPERATOR_INPUT, TEMPLATE_DEFAULT] }
         confidence: { type: number, minimum: 0, maximum: 1 }
         evidence: { type: array, items: { type: string }, maxItems: 10 }
+        verification:
+          type: object
+          description: Result of re-running the adapter's own validator on the proposed outcome before the proposal is shown.
+          required: [status]
+          properties:
+            status: { type: string, enum: [PASSED, FAILED, NOT_APPLICABLE] }
+            detail: { type: string, maxLength: 300 }
+        model:
+          type: object
+          description: Recorded with every proposal so decisions can be audited and evaluated.
+          required: [modelId, promptVersion]
+          properties:
+            modelId: { type: string }
+            promptVersion: { type: string }
 
     ReplayRequest:
       type: object
