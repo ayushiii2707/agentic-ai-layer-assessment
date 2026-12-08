@@ -12,5 +12,12 @@ the context, the choice, the alternatives rejected and the consequences.
 | [0005](0005-consent-security-and-data-protection.md) | Consent re-checked at send time; workload identity; PII minimisation | Security criterion |
 | [0006](0006-replay-operator-controls-and-remediation-assistant.md) | Guard-railed replay API; human-approved remediation assistant | Q6 replay controls |
 
-New records copy the structure of an existing one: **Status · Context · Decision · Alternatives ·
-Consequences**. A superseded record is never edited; it is marked `Superseded by ADR-NNNN`.
+The other questions are answered outside the records: Q1 (flow diagram) in
+[`../../diagrams/`](../../diagrams/README.md), Q2 (envelope and result event) in
+[`../../contracts/`](../../contracts/README.md), and the observability half of Q6 in
+[`../operability.md`](../operability.md).
+
+New records copy the structure of an existing one: **Status · Context · Decision · Alternatives
+considered · Consequences**. While the design is under review, records are refined in place and the
+reasoning for each change is in its commit message. Once the design ships, a changed decision gets
+a new record and the old one is marked `Superseded by ADR-NNNN`.
