@@ -202,11 +202,16 @@ components:
       contentType: application/json
       payload:
         type: object
-        required: [tenantId, customerId, channel, purpose, status, effectiveAt]
+        description: ERASED records a completed erasure request (GDPR Art. 17). It applies to every channel and purpose, so those fields are omitted.
+        required: [tenantId, customerId, status, effectiveAt]
         properties:
           tenantId: { type: string }
           customerId: { type: string }
           channel: { type: string, enum: [SMS, WHATSAPP, EMAIL] }
           purpose: { type: string, enum: [TRANSACTIONAL, INFORMATIONAL, MARKETING] }
-          status: { type: string, enum: [GRANTED, DENIED, WITHDRAWN] }
+          status: { type: string, enum: [GRANTED, DENIED, WITHDRAWN, ERASED] }
           effectiveAt: { type: string, format: date-time }
+        if:
+          properties: { status: { not: { const: ERASED } } }
+        then:
+          required: [channel, purpose]

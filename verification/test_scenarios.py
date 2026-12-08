@@ -347,6 +347,22 @@ class PolicyOutcomes(Base):
         self.assertEqual(s.metrics["event_id_conflicts"], 1, "only the changed copy is flagged")
         self.assert_invariants(s, [first])
 
+    def test_erasure_suppresses_held_and_queued_events(self):
+        s = Sim()
+        evs = [event("Z1", "T-1", "K12", 1, 0, template=("missing", 1)),      # parks K12
+               event("Z2", "T-1", "K12", 2, 10),                               # held behind Z1
+               event("Z3", "T-1", "K12", 3, 5_000)]                            # still in the broker
+        s.publish(evs)
+        s.run(2_000, stop_when_idle=False)
+        self.assertEqual(s.ledger.status[("Z2", 0)], "HELD")
+        s.erase_customer("K12")
+        s.run(20_000)
+        self.assertEqual(s.ledger.status[("Z2", 0)], "SUPPRESSED")
+        self.assertEqual(s.ledger.status[("Z3", 0)], "SUPPRESSED")
+        self.assertNotIn("K12", s.provider.sent, "nothing reaches an erased customer")
+        self.assertNotIn("K12", s.keys.parked)
+        self.assert_invariants(s, evs)
+
     def test_reason_codes_are_from_the_catalogue(self):
         catalogue = set(re.findall(r"^\| `([A-Z_]+)` \| [A-Z]+ \|", CONTRACTS_README.read_text(), flags=re.M))
         s = Sim()

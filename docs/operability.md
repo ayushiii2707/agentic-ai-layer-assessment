@@ -120,8 +120,11 @@ authorised by role and audited.
    the counts by status, then execute; above 100 events it needs a second approver. Use
    `FORCE_RESEND` only for messages that were accepted but provably not delivered, because it
    re-sends out of order.
-6. **Erasure request.** Crypto-shred the customer's payload key, confirm that DLQ and hold-list
-   entries for the customer are unreadable, and record the request in the audit log (ADR-0005).
+6. **Erasure request.** It arrives as an `ERASED` record on the consent stream, and the adapter
+   suppresses held and queued events behind a tombstone on its own. Crypto-shred the customer's
+   payload key, confirm that DLQ and hold-list entries for the customer are unreadable and that
+   `CUSTOMER_ERASED` results appear for anything that was queued, and record the request in the
+   audit log (ADR-0005).
 7. **Tenant quarantined.** Read the reason code and the tripping event in the audit log; the
    cause is almost always outside the adapter (a withdrawn template, a revoked sender, a CRM
    release). Get it fixed, check one held event against the fix, then lift the quarantine. Resolve

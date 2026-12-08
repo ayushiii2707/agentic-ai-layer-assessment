@@ -353,6 +353,9 @@ class PartitionWorker:
             if seen is not None and env["sequence"] > seen + 1:
                 s.metrics["sequence_gaps"] += 1            # alert only: never block on upstream gaps
             self.last_seen_seq[cust] = max(seen or 0, env["sequence"])
+        if cust in s.erased:                               # ADR-0005: never send after erasure
+            self._finish(it, "SUPPRESSED", now, "CUSTOMER_ERASED")
+            return
         # Stage 3: route by customer state, before any validation.
         if cust in s.keys.parked or env["tenantId"] in s.quarantined:
             if self.deferred_lane:
@@ -455,6 +458,10 @@ class PartitionWorker:
                 if self.deferred_lane and s.keys.main_inflight[cust] > 0:
                     queue.popleft(); self.in_ready.discard(cust)    # older events still in a main lane
                     heapq.heappush(self.waiting, (now + 50, cust))
+                    continue
+                if cust in s.erased:                                # erased while buffered
+                    self._pop_head(cust)
+                    self._finish(it, "SUPPRESSED", now, "CUSTOMER_ERASED")
                     continue
                 reason = validate(env)                              # stage 4
                 if reason:
@@ -571,6 +578,7 @@ class Sim:
         self.consent_revoked: dict[tuple[str, str, str], bool] = {}
         self.ordering_policy: dict[str, str] = {}               # tenant -> STRICT (default) | INDEPENDENT
         self.quarantined: dict[str, Parked] = {}                # tenant -> what tripped it, held events
+        self.erased: set[str] = set()                           # erasure tombstones (ADR-0005)
         self._rejections: dict[tuple[str, str], deque] = defaultdict(deque)
         self.tenants: set[str] = set()
         self.relay_down: list[tuple[int, int]] = []         # windows when the CDC relay is stopped
@@ -614,6 +622,22 @@ class Sim:
             self.metrics["tenants_quarantined"] += 1
             self.ledger.audit.append({"action": "QUARANTINE", "tenantId": tenant, "reason": reason,
                                       "actor": "adapter", "time": now})
+
+    def erase_customer(self, customer):
+        """An ERASED record on the consent stream: one transaction (ADR-0005)."""
+        self.erased.add(customer)
+        held = self.keys.parked.pop(customer).held if customer in self.keys.parked else []
+        for q in self.quarantined.values():
+            held += [e for e in q.held if e["customerId"] == customer]
+            q.held = [e for e in q.held if e["customerId"] != customer]
+        for env in held:
+            self.ledger.record(env, "SUPPRESSED", self.now, reason="CUSTOMER_ERASED")
+        if held:
+            self.keys.last_terminal_seq[customer] = max(
+                [self.keys.last_terminal_seq.get(customer, -1)] + [e["sequence"] for e in held])
+        self.dlq = [d for d in self.dlq if d["customerId"] != customer]        # payload key shredded
+        self.ledger.audit.append({"action": "ERASE", "customerId": customer, "actor": "consent-stream",
+                                  "suppressedHeld": len(held), "time": self.now})
 
     # -------------------------------------------- operator plane (audited, ADR-0006)
 

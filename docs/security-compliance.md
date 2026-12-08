@@ -46,7 +46,7 @@ or parameter values.
 | No telephone solicitation outside 08:00–21:00 recipient time | TCPA | Quiet hours for `MARKETING`, using `recipient.timeZone`; deferred or `EXPIRED` | ADR-0005 |
 | Data minimisation | GDPR Art. 5(1)(c) | Identifiers and template parameters only, no message bodies; tokenised identifiers in telemetry | ADR-0005, input schema |
 | Storage limitation | GDPR Art. 5(1)(e) | Every store has a stated retention: 7, 8 and 30 days, or until release | Inventory above |
-| Erasure | GDPR Art. 17 | Crypto-shredding the per-customer key; broker copies expire within 7 days; the ledger holds identifiers only | ADR-0005; runbook 6 |
+| Erasure | GDPR Art. 17 | Crypto-shredding the per-customer key; held and queued events end `SUPPRESSED` / `CUSTOMER_ERASED` behind a tombstone that outlives every broker copy; the ledger holds identifiers only | ADR-0005; runbook 6 |
 | Security of processing | GDPR Art. 32 | Encryption with customer-managed keys, least privilege, audit, tested recovery | ADR-0005, [operability](operability.md) |
 | Accountability | GDPR Art. 5(2) | Append-only audit of every operator and assistant action, with model and prompt version | ADR-0006 |
 

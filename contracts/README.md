@@ -90,6 +90,7 @@ in the audit log. A `fix` is a new revision, so it gets its own terminal result.
 | `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its cap (1,000 per customer, 10,000 per quarantined tenant, 50,000 in total); CRM may republish later |
 | `TENANT_QUARANTINED` | ORDERING | yes | `HELD` behind the event that quarantined the tenant; released in order when an operator lifts the quarantine |
 | `CONSENT_NOT_GRANTED` | CONSENT | no | `SUPPRESSED` |
+| `CUSTOMER_ERASED` | CONSENT | no | `SUPPRESSED`: the customer was erased (GDPR Art. 17); held and later events are never sent |
 | `QUIET_HOURS_EXPIRED` | EXPIRY | no | `EXPIRED`: quiet hours outlasted `expiresAt` |
 | `TTL_EXCEEDED` | EXPIRY | no | `EXPIRED` |
 | `STALE_SEQUENCE` | ORDERING | no | `SKIPPED`: new id with `sequence` ≤ the customer's last terminal sequence |

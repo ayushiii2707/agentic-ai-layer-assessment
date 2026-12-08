@@ -80,6 +80,17 @@ Validation happens in layers:
 - Erasure requests are honoured by crypto-shredding the per-customer key that encrypts DLQ and
   hold-list payloads. Copies in the broker expire with the 7-day retention, and the ledger holds
   only identifiers, so every copy is gone well within GDPR's one-month response time.
+- **Nothing queued for an erased customer is sent.** Events for the customer may still be in the
+  input topic, the deferred lane or a hold list when the erasure arrives (as an `ERASED` record on
+  `crm.consent.changed.v1`). Sending them would contact a person who asked to be forgotten, with
+  data that should no longer exist. So, in one transaction:
+  - every held event of the customer ends `SUPPRESSED` / `CUSTOMER_ERASED`, and a park is closed
+    (its blocking event keeps its terminal result);
+  - an **erasure tombstone** is written: the keyed hash of `tenantId:customerId`, with no other
+    data, kept for the 8-day dedup horizon, longer than any broker copy can live. Any later event
+    for the customer ends `SUPPRESSED` / `CUSTOMER_ERASED` without being decrypted or sent.
+  - A call already in flight cannot be recalled; at most one message per customer, sent before
+    the erasure was received, is the residual case, and it is recorded in the audit log.
 
 ### Audit
 
