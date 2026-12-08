@@ -84,6 +84,18 @@ that:
 - Priority chooses **between customers**, never within one: a customer's transactional event never
   overtakes that customer's earlier marketing event.
 
+### 8. Autoscaling follows work, not lag
+
+- Pods (3 to 12 on GKE Autopilot) scale on **CPU and in-flight utilisation** (in-flight requests
+  against the AIMD caps), not on consumer lag.
+- Lag is the wrong signal here. During a provider outage or a tenant over quota, lag grows because
+  the provider is the bottleneck; more pods cannot send any faster, and every scale event triggers
+  a rebalance that briefly pauses the partitions it moves.
+- Lag in seconds is used only as a secondary signal, when it grows while limiter tokens go unused:
+  that is the one case where the adapter itself is the bottleneck.
+- Static group membership and the cooperative-sticky assignor (ADR-0001) keep each scale event to
+  the partitions that must move.
+
 ## Alternatives considered
 
 | Option | Why not chosen |

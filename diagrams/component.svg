@@ -57,7 +57,7 @@
   <rect x="226" y="84" width="276" height="556" rx="10" class="zone"/>
   <text x="238" y="104" class="zl">EVENT BACKBONE · MANAGED KAFKA</text>
   <rect x="514" y="84" width="590" height="556" rx="10" class="zone"/>
-  <text x="526" y="104" class="zl">CONTACT ADAPTER · GKE AUTOPILOT · 3–12 PODS (HPA ON LAG SECONDS)</text>
+  <text x="526" y="104" class="zl">CONTACT ADAPTER · GKE AUTOPILOT · 3–12 PODS (SCALE ON CPU + IN-FLIGHT)</text>
   <rect x="1116" y="84" width="268" height="556" rx="10" class="zone"/>
   <text x="1128" y="104" class="zl">PROVIDER · INTERNET</text>
   <rect x="514" y="656" width="590" height="148" rx="10" class="zone"/>

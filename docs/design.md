@@ -57,8 +57,9 @@ lane with its own consumer group and the same limiter, so a tenant flooding at 2
 other tenants' latency flat. During drains, transactional messages take tokens before marketing,
 but never ahead of the same customer's earlier events.
 
-**Pods scale for CPU, not throughput.** Egress is capped per tenant by the provider, so 3 to 12 pods
-scale on lag in seconds; more tenants, not more pods, raise throughput (assumption A1).
+**Pods scale on work, not lag.** Egress is capped per tenant by the provider, so 3 to 12 pods scale
+on CPU and in-flight utilisation. Lag counts only when tokens go unused, because during an outage
+extra pods would add rebalances, not throughput. More tenants, not more pods, raise throughput (A1).
 
 ## Recovery
 
