@@ -1,0 +1,65 @@
+%% Component view: Mermaid twin of component.svg (GitHub renders this natively).
+flowchart LR
+  subgraph CRM["CRM domain (out of scope)"]
+    crm["CRM<br/>contact + consent events"]
+    recon["CRM reconciliation<br/>consumes results"]
+  end
+
+  subgraph KAFKA["Event backbone · Managed Kafka"]
+    t1[("crm.contact.requested.v1<br/>48 partitions · 7 d")]
+    t3[("adapter.contact.deferred.v1<br/>hot tenants · releases · replays")]
+    t2[("crm.consent.changed.v1<br/>compacted")]
+    t4[("adapter.contact.delivery-result.v1<br/>30 d")]
+  end
+
+  subgraph ADAPTER["Contact adapter · GKE Autopilot · 3–12 pods"]
+    s1["1 · Key-ordered consumer<br/>1 in flight per customer"]
+    s2["2 · Dedup + sequence guard"]
+    s3{"3 · Route by<br/>customer state"}
+    s4["4 · Validate + transform"]
+    s5["5 · Consent + expiry gate"]
+    s6["6 · Throttle<br/>GCRA · AIMD · breaker"]
+    s7["7 · Deliver<br/>Idempotency-Key"]
+    s8["8 · Record outcome<br/>every outcome · ledger + outbox, one txn"]
+    s1 --> s2 --> s3
+    s3 -- ACTIVE --> s4 --> s5 --> s6 --> s7 --> s8
+    s4 -. "REJECTED (park)" .-> s8
+    s5 -. "SUPPRESSED · EXPIRED" .-> s8
+  end
+
+  subgraph STATE["Adapter state · CMEK"]
+    sql[("Cloud SQL · ledger · customer_state<br/>parked_event · dlq · outbox · audit")]
+    redis[("Memorystore<br/>GCRA · consent cache")]
+    sec["Secret Manager + KMS"]
+  end
+
+  provider["Messaging provider API<br/>100 req/s per tenant · 429 · 5xx"]
+
+  subgraph OPS["Operator plane"]
+    op["Operator"]
+    ai["Remediation assistant<br/>read-only · proposes"]
+    api["Operator API · IAP · RBAC<br/>skip · fix · release · replay"]
+    otel["OpenTelemetry → Cloud Monitoring"]
+  end
+
+  crm --> t1
+  crm -.-> t2
+  t1 --> s1
+  t3 -. deferred group .-> s1
+  s3 -. "DEFERRED: redirect" .-> t3
+  s3 -. "PARKED: HELD" .-> s8
+  t2 -.-> redis
+  s5 -.-> redis
+  s6 -.-> redis
+  s7 -- "HTTPS · Idempotency-Key" --> provider
+  provider -. "202 · 429 · 5xx" .-> s7
+  s7 -.-> sec
+  s8 --> sql
+  sql -- "Debezium CDC: results" --> t4
+  sql -. "Debezium CDC: released holds" .-> t3
+  t4 --> recon
+  t4 -. "REJECTED triggers triage" .-> ai
+  ai -. reads redacted DLQ .-> sql
+  ai -- proposal --> op
+  op -- approve --> api
+  api -- audited --> sql
