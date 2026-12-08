@@ -67,10 +67,14 @@ extra pods would add rebalances, not throughput. More tenants, not more pods, ra
 |---------|--------------|-------|
 | Provider down 30 min | Breakers open; attempts are not consumed; 1.8 M events wait in Kafka | Drains in 37.5 min; nothing is dead-lettered; late messages end `EXPIRED` |
 | Pod crash mid-call | Partition reassigned; the `SENDING` row is re-sent with the same key | No duplicate message |
+| Paused pod wakes after losing its partition | Its claim and its ledger writes are compare-and-sets that the new owner has already moved past | Cannot send the next event or overwrite a result |
+| Call unanswered, then a long outage | Not retried once over 20 h old, inside the provider's 24 h key window | `FAILED` `OUTCOME_UNKNOWN`; an operator decides, no blind duplicate |
 | Poison event | Customer parked; later events held | Others unaffected; holds capped |
+| Whole tenant fails (template withdrawn) | After 20 customers with one reason in 60 s, the tenant is quarantined, not every customer | 10,000 held for the tenant; others unaffected |
 | Redis down | Pods fall back to `90 / pod_count` each | Slower, never over the limit |
 | Result relay down | Outbox grows; at 250,000 rows fetching pauses | Bounded; resumes on recovery |
 | Consent revoked while queued | Live cache checked before every send | `SUPPRESSED`, never sent |
+| Customer erased while queued | Tombstone outlives every broker copy | `SUPPRESSED` `CUSTOMER_ERASED`, never sent |
 
 **Replay is guarded** (ADR-0006): dry run by default, through the deferred lane with the same
 dedup, consent and limiter, at most 20 % of a tenant's tokens. `RESUME` never re-sends, while
@@ -85,6 +89,6 @@ using read-only tools that never see parameter values. A deterministic verifier 
 proposal before a human approves it through the audited operator API.
 
 **Evidence.** A reference model in [`verification/`](../verification/README.md) runs the
-mandatory scenario, the burst, an outage, a crash mid-call, a hot tenant and a stopped relay. It
+mandatory scenario, the burst, an outage, a crash mid-call, a hot tenant and customer, a stopped relay, lost responses, a tenant-wide fault and an erasure. It
 asserts per-customer order, no duplicates, the 100 req/s limit and one terminal result per event.
 Every figure above is computed in [`capacity.md`](capacity.md), and a test keeps the two in step.
