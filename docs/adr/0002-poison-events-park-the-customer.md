@@ -39,12 +39,19 @@ Classify every failure, then act on the class:
 
 **Resolution** (operator API, RBAC + audited, ADR-0006):
 
-- **Fix-and-replay:** submit corrected E2′ (same `sequence`, `revision + 1`, `supersedes: E2`).
-- **Skip:** mark E2 `SKIPPED` with justification.
-- **Discard-held:** for example, after consent was revoked, end everything held as `SKIPPED`.
+- **Fix:** submit corrected E2′: same `id` and `sequence`, `revision + 1`. A new revision is a new
+  ledger key and a new provider `Idempotency-Key`, so E2′ is never mistaken for a duplicate. E2′ is
+  validated before anything changes; an invalid fix is refused and C123 stays parked.
+- **Skip:** release without E2. E2 keeps its `REJECTED` (or `FAILED`) result, which is already
+  terminal, so no second result is emitted; the skip and its justification go to the audit log.
+- **Discard held** (an option of skip): for example after consent was revoked, end the held events
+  as `SKIPPED` (`OPERATOR_SKIPPED`) instead of releasing them. They were `HELD`, so this is their
+  first and only terminal result.
 
-**Release** re-publishes the hold list, sorted by `sequence`, to the deferred topic and sets C123 to
-`DEFERRED` with a count. New C123 events keep queueing behind them until the count reaches zero,
+Either action **releases** C123 in **one database transaction**: C123 moves from `PARKED` to
+`DEFERRED` with a count, and the hold list (E2′ first, then by `sequence`) is written as outbox
+rows that the CDC relay publishes to the deferred topic. A crash can therefore never leave C123
+released but its events unpublished. New C123 events keep queueing behind them until the count reaches zero,
 then C123 returns to `ACTIVE`. Consent and TTL are re-checked at send time, because held events
 may be hours old.
 
@@ -52,7 +59,8 @@ may be hours old.
 
 - At most **1,000 held events per customer**. Beyond that, new events are ended as `REJECTED`
   with `PARKED_OVERFLOW`; the CRM sees this on the result topic and can republish later.
-- At most **50,000 held events in total** (about 75 MB), with a page at 50 %.
+- At most **50,000 held events in total** (about 75 MB), with a page at 50 %. Beyond that, new
+  holds are ended the same way, so the database stays bounded whatever the CRM sends.
 - Parked for over 24 h → escalation.
 
 ## Per-tenant ordering policy

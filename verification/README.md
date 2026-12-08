@@ -1,0 +1,53 @@
+# Verification
+
+An executable reference model of the adapter and the scenario tests that check it. It is **not
+deployable code**: it is a deterministic, single-process simulation on a virtual clock, small enough to
+read in one sitting. Its job is to turn the design's claims into checks that pass or fail.
+
+| File | Contents |
+|------|----------|
+| [`adapter_model.py`](adapter_model.py) | Broker, partition worker (stages 1–8), ledger and outbox, customer state, GCRA limiter, circuit breaker, provider stub |
+| [`test_scenarios.py`](test_scenarios.py) | One test class per claim |
+
+Each class in the model maps to a box in [`../diagrams/component.svg`](../diagrams/component.svg)
+and to the ADR that decides it. Statuses, reason codes and the limiter settings (90 req/s, burst 10)
+match [`../contracts`](../contracts/README.md) and [ADR-0004](../docs/adr/0004-back-pressure-rate-limiting-and-tenant-isolation.md).
+
+## Invariants checked in every scenario
+
+| | Invariant |
+|-|-----------|
+| I1 | The provider receives each customer's events in sequence order |
+| I2 | Each `(eventId, revision)` reaches the provider at most once |
+| I3 | No tenant ever exceeds the provider's 100 req/s |
+| I4 | No `(eventId, revision)` gets two terminal results, and every event gets one unless it is still `HELD` behind a parked customer: nothing is lost silently |
+
+## Scenarios
+
+| Scenario | What it proves |
+|----------|----------------|
+| `MandatoryScenario` | E2 is rejected once even when redelivered; C123 is parked; E3 is `HELD` with `blockedBy` E2 and never sent; the 20,000 other events all succeed and no offset is stuck. A fix sends E1 → E2 rev 1 → E3 exactly once, in order; a skip sends E1 → E3; a skip with `discardHeld` ends E3 as `SKIPPED`; an invalid fix changes nothing |
+| `Burst` | 3,000/s for 2 minutes: zero `429`s, in-memory buffering stays under its cap while the backlog sits in Kafka, and the backlog drains at the provider's pace |
+| `Outage` | Provider down: every breaker opens, no attempt is burned, no event fails, and everything is delivered after recovery |
+| `CrashMidFlight` | A worker dies with calls in flight: the redelivered events reuse their `Idempotency-Key`, so the provider sees each one once |
+| `HotTenant` | One tenant floods at 2,000/s: it is redirected to the deferred lane and stays under its limit, while other tenants' p99 latency stays under 2 s |
+| `PolicyOutcomes` | Revoked consent gives `SUPPRESSED` without parking; an `INDEPENDENT` tenant lets E3 proceed; a provider `422` parks with `PROVIDER_REJECTED`; an expired event is not sent; a stale re-emit ends `SKIPPED` (`STALE_SEQUENCE`); held events are capped (`PARKED_OVERFLOW`); every status and reason code comes from the [contract catalogue](../contracts/README.md#reason-codes) |
+
+Scale is reduced where it does not change the behaviour: 12 partitions instead of 48, and a 2-minute
+outage instead of 30. Full-scale figures follow from assumption A1 in
+[`../docs/assumptions.md`](../docs/assumptions.md) and the limits in
+[ADR-0004](../docs/adr/0004-back-pressure-rate-limiting-and-tenant-isolation.md).
+
+## What the model does not cover
+
+Stated so that no claim is implied that is not checked here:
+
+- **Quiet hours** and the **consent cache** feed (consent is modelled as a revocation lookup).
+- **AIMD concurrency**, the **10 % retry budget** and the **20 % replay share**: the GCRA limiter
+  and the breaker alone keep the limit, which is the stronger claim.
+- **Redis or Cloud SQL failure**, and Kafka rebalancing beyond a single worker crash.
+- **Transport and security** (IAM, mTLS, encryption): covered by ADR-0005, not by simulation.
+
+```bash
+make test-verification     # about 15 s
+```

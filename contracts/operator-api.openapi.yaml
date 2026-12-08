@@ -43,7 +43,7 @@ paths:
     post:
       tags: [parked]
       operationId: skipBlockingEvent
-      summary: End the blocking event as SKIPPED, then release the hold list in sequence order.
+      summary: Release the customer without the blocking event, which keeps its REJECTED or FAILED result. With discardHeld, held events end as SKIPPED instead of being released.
       parameters:
         - $ref: '#/components/parameters/tenantId'
         - $ref: '#/components/parameters/customerRef'
@@ -52,7 +52,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Justification' }
+            schema: { $ref: '#/components/schemas/SkipRequest' }
       responses:
         '202': { $ref: '#/components/responses/Accepted' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -179,6 +179,16 @@ components:
       properties:
         justification: { type: string, minLength: 10, maxLength: 500 }
         ticket: { type: string, pattern: '^[A-Z]+-[0-9]+$' }
+
+    SkipRequest:
+      allOf:
+        - $ref: '#/components/schemas/Justification'
+        - type: object
+          properties:
+            discardHeld:
+              type: boolean
+              default: false
+              description: End held events as SKIPPED (OPERATOR_SKIPPED) instead of releasing them.
 
     ParkedCustomer:
       type: object

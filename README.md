@@ -32,6 +32,16 @@ delivers and publishes a reliable delivery result, **without ever blocking unrel
 |------|----------|
 | [`docs/assumptions.md`](docs/assumptions.md) | Assumptions that change correctness or capacity, each with its detection guard |
 | [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records |
+| [`contracts/`](contracts/README.md) | Input envelope and result event schemas, C123 examples, AsyncAPI and operator OpenAPI |
+| [`diagrams/`](diagrams/README.md) | Component view, normal-flow and poison-message sequences |
+| [`verification/`](verification/README.md) | Executable reference model and scenario tests that prove the design's claims |
+
+## Running the checks
+
+```bash
+make install   # jsonschema, PyYAML
+make test      # contracts, diagrams and verification suites; CI runs the same on every pull request
+```
 
 ## Scope
 

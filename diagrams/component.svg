@@ -180,7 +180,7 @@
   <text x="256" y="926" class="s">no write access · cohort grouping</text>
   <rect x="530" y="850" width="300" height="96" rx="8" class="opsbox"/>
   <text x="544" y="874" class="h">Operator API · IAP · RBAC</text>
-  <text x="544" y="894" class="s">skip · fix · release · replay</text>
+  <text x="544" y="894" class="s">skip · fix (each releases) · replay</text>
   <text x="544" y="910" class="s">dry run by default · four-eyes &gt; 100</text>
   <text x="544" y="926" class="s">append-only audit log</text>
   <rect x="842" y="850" width="248" height="96" rx="8" class="box"/>
@@ -227,5 +227,5 @@
   <path d="M440 850V816H600V782" class="opsdot" marker-end="url(#a-violet)"/>
   <text x="448" y="810" class="lbl">reads redacted DLQ</text>
   <path d="M680 850V782" class="ops" marker-end="url(#a-violet)"/>
-  <text x="688" y="818" class="lbl">skip · fix · release → deferred lane</text>
+  <text x="688" y="818" class="lbl">skip · fix: state + release rows, one txn</text>
 </svg>

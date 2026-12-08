@@ -20,10 +20,13 @@ newer, or flood the provider during recovery.
 
 | Endpoint | Scope | Guard rails |
 |----------|-------|-------------|
-| `POST /v1/parked/{customerRef}:release` | one parked customer | requires prior `skip` or `fix`; re-sends the hold list in `sequence` order |
-| `POST /v1/parked/{customerRef}:skip` | the blocking event | justification required |
-| `POST /v1/parked/{customerRef}:fix` | supersede the blocking event with a corrected revision | schema-validated before acceptance |
+| `GET /v1/tenants/{tenantId}/parked` | parked customers of a tenant | grouped by reason, with blast radius |
+| `POST /v1/tenants/{tenantId}/parked/{customerRef}:skip` | release without the blocking event | justification required; optional `discardHeld` ends held events as `SKIPPED` instead |
+| `POST /v1/tenants/{tenantId}/parked/{customerRef}:fix` | supersede the blocking event with a corrected revision, then release | validated before anything changes; an invalid fix returns `422` |
 | `POST /v1/replays` | by `eventIds[]`, by `customerRef`, or by `tenantId + [from, to)` time range | **dry run by default**: it returns counts by status and the expected drain time; execution needs a second approver when > 100 events |
+
+There is no separate release call: `skip` and `fix` each release the customer in the same
+transaction that resolves it (ADR-0002), so no customer can be left resolved but not released.
 
 All replays share these rules:
 

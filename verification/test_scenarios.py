@@ -1,0 +1,283 @@
+"""Scenario tests: each proves one claim of the design against the reference model.
+
+Every scenario also checks the global invariants in `assert_invariants`:
+  I1 per-customer order: the provider receives each customer's events in sequence order
+  I2 no duplicates: each (event, revision) reaches the provider at most once
+  I3 rate limit: no tenant ever exceeds the provider's 100 req/s
+  I4 one terminal result: no (event, revision) ever gets two terminal results, and every
+     published event gets exactly one unless it is still HELD behind a parked customer
+"""
+from __future__ import annotations
+
+import re
+import sys
+import unittest
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from adapter_model import TERMINAL, Config, Sim, event  # noqa: E402
+
+CONTRACTS_README = Path(__file__).resolve().parents[1] / "contracts" / "README.md"
+APPT = ("tmpl_appt_reminder", 3)
+FULL = {"firstName": "Asha", "appointmentTime": "2026-12-09T10:30:00Z", "clinicName": "Leeds"}
+
+
+def background(n, start_ms, rate_per_s, tenants=20, prefix="B"):
+    """n events for n distinct customers, spread over `tenants`, published at `rate_per_s`."""
+    step = 1000 / rate_per_s
+    return [event(f"{prefix}{i}", f"T-{i % tenants:03d}", f"{prefix}-cust-{i}", 1, start_ms + int(i * step))
+            for i in range(n)]
+
+
+class Base(unittest.TestCase):
+    def assert_invariants(self, sim: Sim, published):
+        sent_ids = Counter((eid, rev) for log in sim.provider.sent.values() for _, eid, rev in log)
+        self.assertFalse([k for k, c in sent_ids.items() if c > 1], "I2: duplicate delivery")
+        for cust, log in sim.provider.sent.items():
+            seqs = [seq for seq, _, _ in log]
+            self.assertEqual(seqs, sorted(seqs), f"I1: {cust} out of order")
+        self.assertLessEqual(max(sim.provider.max_rate.values(), default=0), sim.cfg.provider_limit_rps, "I3")
+        terminal = Counter((r["eventId"], r["revision"]) for r in sim.ledger.outbox if r["terminal"])
+        self.assertFalse([k for k, c in terminal.items() if c > 1], "I4: two terminal results")
+        held = {(e["id"], e["revision"]) for p in sim.keys.parked.values() for e in p.held}
+        missing = [k for e in published if (k := (e["id"], e["revision"])) not in terminal and k not in held]
+        self.assertFalse(missing, "I4: events with no terminal result")
+
+
+class MandatoryScenario(Base):
+    """The brief's scenario: E1 succeeds, E2 repeatedly fails validation, E3 and 20,000 others wait."""
+
+    def setUp(self):
+        self.sim = Sim()
+        self.c123 = [
+            event("E1", "T-042", "C123", 41, 0, template=APPT, params=FULL),
+            event("E2", "T-042", "C123", 42, 5, template=APPT, params={"firstName": "Asha", "clinicName": "Leeds"}),
+            event("E3", "T-042", "C123", 43, 10, template=APPT, params=FULL),
+        ]
+        redelivered_e2 = dict(self.c123[1], time=2_000)             # at-least-once: E2 arrives again
+        self.others = background(20_000, 20, 2_000)
+        self.published = self.c123 + self.others
+        self.sim.publish(self.c123 + [redelivered_e2] + self.others)
+        self.sim.run(120_000)
+
+    def test_e2_rejected_once_and_customer_parked(self):
+        s = self.sim
+        self.assertEqual(s.ledger.status[("E1", 0)], "ACCEPTED")
+        self.assertEqual(s.ledger.status[("E2", 0)], "REJECTED")
+        self.assertEqual(s.metrics["validation_failed"], 1, "redelivered E2 is deduplicated, not re-validated")
+        self.assertIn("C123", s.keys.parked)
+        self.assertEqual(s.dlq[0]["reason"], "TEMPLATE_PARAM_MISSING")
+
+    def test_e3_held_behind_e2_not_sent(self):
+        s = self.sim
+        self.assertEqual(s.ledger.status[("E3", 0)], "HELD")
+        held = [r for r in s.ledger.outbox if r["eventId"] == "E3"][-1]
+        self.assertEqual(held["blockedBy"], "E2")
+        self.assertEqual([e for _, e, _ in s.provider.sent["C123"]], ["E1"])
+
+    def test_other_customers_unaffected(self):
+        s = self.sim
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in self.others))
+        self.assertEqual(s.broker.lag("contact.requested"), 0, "no partition blocked, no offset stuck")
+        self.assertLess(s.now, 12_000, "20,000 events at 20 x 90 req/s drain in about 11 s")
+
+    def test_fix_releases_in_order_exactly_once(self):
+        s = self.sim
+        s.operator_fix("C123", {"appointmentTime": "2026-12-09T10:30:00Z"}, "oncall@t-042", "CRM-4411")
+        s.run(s.now + 30_000)
+        self.assertEqual(s.provider.sent["C123"], [(41, "E1", 0), (42, "E2", 1), (43, "E3", 0)])
+        self.assertEqual(s.ledger.status[("E2", 1)], "ACCEPTED")
+        self.assertEqual(s.ledger.status[("E3", 0)], "ACCEPTED")
+        self.assertNotIn("C123", s.keys.parked)
+        self.assertEqual(s.keys.deferred["C123"], 0, "C123 back to ACTIVE")
+        self.assertEqual(s.ledger.audit[-1]["action"], "FIX")
+        self.assert_invariants(s, self.published)
+
+    def test_skip_releases_e3_without_e2(self):
+        s = self.sim
+        s.operator_skip("C123", "oncall@t-042", "superseded by E3")
+        s.run(s.now + 30_000)
+        self.assertEqual(s.ledger.status[("E2", 0)], "REJECTED", "E2 keeps its one terminal result")
+        self.assertEqual([e for _, e, _ in s.provider.sent["C123"]], ["E1", "E3"])
+        self.assert_invariants(s, self.published)
+
+    def test_skip_with_discard_held_ends_e3_as_skipped(self):
+        s = self.sim
+        s.operator_skip("C123", "oncall@t-042", "consent withdrawn by phone", discard_held=True)
+        s.publish([event("E4", "T-042", "C123", 44, s.now + 10, template=APPT, params=FULL)])
+        s.run(s.now + 30_000)
+        self.assertEqual(s.ledger.status[("E3", 0)], "SKIPPED")
+        self.assertEqual([e for _, e, _ in s.provider.sent["C123"]], ["E1", "E4"], "C123 is active again")
+        self.assert_invariants(s, self.published)
+
+    def test_invalid_fix_changes_nothing(self):
+        with self.assertRaises(ValueError):
+            self.sim.operator_fix("C123", {"clinicName": "York"}, "oncall@t-042", "wrong field")
+        self.assertIn("C123", self.sim.keys.parked)
+
+
+class Burst(Base):
+    """3,000/s for 2 minutes on top of 1,000/s: the provider limit holds, memory stays bounded."""
+
+    def test_burst_is_absorbed_by_the_broker_not_memory(self):
+        cfg = Config()
+        s = Sim(cfg)
+        evs = background(360_000, 0, 3_000, tenants=20)     # 120 s at 3,000/s, 20 tenants
+        s.publish(evs)
+        s.run(400_000, sample_every_ms=5_000)
+        self.assertEqual(s.provider.http_429, 0, "client limiter keeps every tenant under 100 req/s")
+        peak_memory = max(p["in_memory"] for p in s.series)
+        self.assertLessEqual(peak_memory, 2 * cfg.partitions * cfg.buffer_cap)
+        peak_lag = max(p["lag"] for p in s.series)
+        self.assertGreater(peak_lag, 100_000, "the backlog waits in Kafka retention")
+        self.assertLess(s.now, 210_000, "drains at 20 x 90 = 1,800 req/s: 360k in about 200 s")
+        self.assert_invariants(s, evs)
+
+
+class Outage(Base):
+    """Provider down: breakers open, nothing burns retries, nothing fails, everything drains after."""
+
+    def test_outage_holds_backlog_and_recovers_without_loss(self):
+        s = Sim()
+        s.provider.outages.append((5_000, 125_000))          # 2 minutes (30 min in production)
+        evs = background(60_000, 0, 400, tenants=20)
+        s.publish(evs)
+        s.run(600_000, sample_every_ms=5_000)
+        self.assertGreater(s.breaker.opened, 0)
+        self.assertFalse([k for k, v in s.ledger.status.items() if v == "FAILED"], "outage time burns no attempts")
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in evs))
+        during = [p for p in s.series if 30 <= p["t_s"] <= 120]
+        self.assertTrue(all(p["breakers_open"] == 20 for p in during))
+        self.assertLessEqual(max(p["in_memory"] for p in s.series), 2 * s.cfg.partitions * s.cfg.buffer_cap)
+        self.assert_invariants(s, evs)
+
+
+class CrashMidFlight(Base):
+    """A worker dies after the provider accepted but before the outcome was recorded."""
+
+    def test_redelivery_after_crash_is_idempotent(self):
+        s = Sim()
+        evs = background(2_000, 0, 500, tenants=4)
+        s.publish(evs)
+        crashed = []
+
+        def crash_once(sim):
+            if not crashed and sim.now >= 1_500:
+                busy = [w for w in sim.workers if w.busy]
+                busy[0].crash()
+                crashed.append(sim.now)
+
+        s.run(60_000, on_tick=crash_once)
+        self.assertTrue(crashed)
+        self.assertGreater(s.provider.idempotent_replays, 0, "re-sent with the same Idempotency-Key")
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in evs))
+        self.assert_invariants(s, evs)
+
+
+class HotTenant(Base):
+    """One tenant floods; other tenants keep their latency (deferred lane, per-tenant limits)."""
+
+    def test_hot_tenant_does_not_starve_others(self):
+        s = Sim()
+        hot = [event(f"H{i}", "T-HOT", f"hot-{i}", 1, i // 2) for i in range(20_000)]   # 2,000/s
+        cool = background(2_000, 0, 200, tenants=10, prefix="C")
+        s.publish(hot + cool)
+        s.run(400_000)
+        self.assertGreater(s.metrics["redirected_to_deferred"], 0)
+        cool_lat = sorted(lat for t, lat in s.latencies if t != "T-HOT")
+        p99 = cool_lat[int(0.99 * len(cool_lat))]
+        self.assertLess(p99, 2_000, "other tenants stay near provider latency")
+        self.assertLessEqual(s.provider.max_rate["T-HOT"], 100)
+        self.assert_invariants(s, hot + cool)
+
+
+class PolicyOutcomes(Base):
+    def test_revoked_consent_is_suppressed_and_customer_continues(self):
+        s = Sim()
+        evs = [event("P1", "T-1", "K1", 1, 0), event("P2", "T-1", "K1", 2, 1, purpose="MARKETING"),
+               event("P3", "T-1", "K1", 3, 2)]
+        s.consent_revoked[("K1", "SMS", "MARKETING")] = True    # crm.consent.changed.v1 wins
+        s.publish(evs)
+        s.run(10_000)
+        self.assertEqual([s.ledger.status[(e, 0)] for e in ("P1", "P2", "P3")], ["ACCEPTED", "SUPPRESSED", "ACCEPTED"])
+        self.assertNotIn("K1", s.keys.parked, "policy outcomes never park")
+        self.assert_invariants(s, evs)
+
+    def test_independent_tenant_lets_e3_proceed(self):
+        s = Sim()
+        s.ordering_policy["T-9"] = "INDEPENDENT"
+        evs = [event("I1", "T-9", "K9", 1, 0, template=("missing", 1)), event("I2", "T-9", "K9", 2, 5)]
+        s.publish(evs)
+        s.run(10_000)
+        self.assertEqual([s.ledger.status[(e, 0)] for e in ("I1", "I2")], ["REJECTED", "ACCEPTED"])
+        self.assertNotIn("K9", s.keys.parked)
+        self.assertEqual(len(s.dlq), 1)
+        self.assert_invariants(s, evs)
+
+    def test_provider_422_parks_with_catalogue_code(self):
+        s = Sim()
+        s.provider.reject_ids.add("R1")
+        evs = [event("R1", "T-1", "K5", 1, 0), event("R2", "T-1", "K5", 2, 5)]
+        s.publish(evs)
+        s.run(10_000)
+        self.assertEqual(s.dlq[0]["reason"], "PROVIDER_REJECTED")
+        self.assertEqual(s.ledger.status[("R2", 0)], "HELD")
+        self.assert_invariants(s, evs)
+
+    def test_expired_event_is_not_sent(self):
+        s = Sim()
+        s.provider.outages.append((0, 8_000))
+        evs = [event("X1", "T-1", "K2", 1, 0, ttl_ms=3_000)]
+        s.publish(evs)
+        s.run(30_000)
+        self.assertEqual(s.ledger.status[("X1", 0)], "EXPIRED")
+        self.assertEqual(s.provider.sent["K2"], [])
+
+    def test_stale_sequence_is_dropped(self):
+        s = Sim()
+        evs = [event("S2", "T-1", "K3", 2, 0), event("S1", "T-1", "K3", 1, 3_000)]
+        s.publish(evs)
+        s.run(10_000)
+        self.assertEqual(s.metrics["stale_sequence_dropped"], 1)
+        self.assertEqual(s.ledger.status[("S1", 0)], "SKIPPED", "the CRM still gets a terminal result")
+        self.assertEqual([e for _, e, _ in s.provider.sent["K3"]], ["S2"])
+        self.assert_invariants(s, evs)
+
+    def test_park_overflow_is_bounded(self):
+        cfg = Config(park_cap=5)
+        s = Sim(cfg)
+        evs = [event("Y0", "T-1", "K4", 1, 0, template=("missing", 1))]
+        evs += [event(f"Y{i}", "T-1", "K4", i + 1, 100 + i) for i in range(1, 9)]
+        s.publish(evs)
+        s.run(10_000)
+        statuses = Counter(s.ledger.status[(e["id"], 0)] for e in evs[1:])
+        self.assertEqual(statuses, Counter({"HELD": 5, "REJECTED": 3}))
+        self.assert_invariants(s, evs)
+
+    def test_reason_codes_are_from_the_catalogue(self):
+        catalogue = set(re.findall(r"^\| `([A-Z_]+)` \| [A-Z]+ \|", CONTRACTS_README.read_text(), flags=re.M))
+        s = Sim()
+        s.provider.reject_ids.add("Q1")
+        evs = [event("Q1", "T-1", "K6", 1, 0), event("Q2", "T-1", "K6", 2, 5),
+               event("Q3", "T-2", "K7", 1, 0, template=("missing", 1)), event("Q4", "T-3", "K8", 2, 0),
+               event("Q5", "T-3", "K8", 1, 2_000), event("Q6", "T-4", "K10", 1, 0, consent="DENIED")]
+        s.publish(evs)
+        s.run(10_000)
+        s.operator_skip("K6", "oncall", "duplicate booking", discard_held=True)
+        used = {r["reason"] for r in s.ledger.outbox if r["reason"]}
+        self.assertGreaterEqual(len(used), 5)
+        self.assertTrue(used <= catalogue, used - catalogue)
+
+    def test_every_status_is_from_the_contract(self):
+        allowed = TERMINAL | {"HELD"}
+        s = Sim()
+        evs = background(500, 0, 500)
+        s.publish(evs)
+        s.run(10_000)
+        self.assertTrue({r["status"] for r in s.ledger.outbox} <= allowed)
+
+
+if __name__ == "__main__":
+    unittest.main()
