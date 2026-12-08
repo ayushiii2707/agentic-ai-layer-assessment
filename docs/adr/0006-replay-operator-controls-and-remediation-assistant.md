@@ -39,6 +39,10 @@ All replays share these rules:
   It also requires four-eyes approval and is audited with justification.
 - Time-range replays resolve offsets with `offsetsForTimes`, then filter by key. The source
   topic's 7-day retention bounds how far back they can reach.
+- `RESUME` (the default) never re-sends: events already terminal in the ledger are dropped by
+  dedup, so replaying a range after an incident only completes what was unfinished.
+  `FORCE_RESEND` is the one deliberate exception to per-customer order, because it re-sends an
+  old event after newer ones; that is why it needs a second approver.
 
 ### Remediation assistant (agentic, bounded)
 
@@ -53,15 +57,28 @@ of scope and unchanged.
 - the last 20 results for the same tenant and template;
 - recent schema-registry changes.
 
-**Output:** a JSON proposal validated against a schema, with these fields:
+**Output:** a JSON proposal validated against `RemediationProposal` in
+[`operator-api.openapi.yaml`](../../contracts/operator-api.openapi.yaml):
 
 - `diagnosis`: for example, "template `tmpl_appt_reminder_v3` added required `appointmentTime`
   yesterday; CRM still publishes v2 parameters";
-- `blastRadius`: for example, "212 customers parked with the same reason in tenant T-042";
-- `proposedAction`: one of `SKIP`, `FIX` (with a parameter diff), `WAIT_FOR_UPSTREAM` or
-  `ESCALATE_TO_CRM_TEAM`;
-- `confidence`;
-- `evidence[]`.
+- `cohortSize`: for example, 212 customers parked with the same reason in tenant T-042;
+- `proposedAction`: one of `SKIP`, `FIX`, `WAIT_FOR_UPSTREAM` or `ESCALATE_TO_CRM_TEAM`;
+- for a `FIX`, the **field names** that need values and their source (`CRM_REPUBLISH`,
+  `OPERATOR_INPUT` or `TEMPLATE_DEFAULT`), **never the values themselves**;
+- `confidence`, `evidence[]`, the deterministic `verification` result, and the model and prompt
+  version.
+
+**How it works, step by step:**
+
+| Step | Done by | Detail |
+|------|---------|--------|
+| 1. Trigger | event | A `REJECTED` or `FAILED` result for a parked customer. Results with the same tenant, reason and fields join one open cohort, so 212 parks cause one run, not 212. |
+| 2. Gather | read-only tools | `get_dlq_summary`, `get_template(id, version)`, `list_recent_results(tenant, template)`, `get_schema_changes(since)`. Each is typed, scoped to the one tenant, and returns codes and names only. |
+| 3. Reason | LLM gateway | One structured-output call per cohort, constrained to the proposal schema. |
+| 4. Verify | deterministic code | The cohort size is recounted in SQL. A `FIX` is checked against the template registry: the named fields must be exactly the missing required ones. A `SKIP` lists the held events that would be released. A proposal that fails is shown as `ESCALATE_TO_CRM_TEAM` with the failure attached, never as one-click. |
+| 5. Decide | human | Approve, edit or reject in the console. Below 0.7 confidence the proposal is shown as advice only, with no approve button. |
+| 6. Act | operator API | The approval calls `skip` or `fix` with the operator's identity, so RBAC, four-eyes and audit apply exactly as for a manual action. |
 
 **Authority:** none. The assistant has **no write tools**. A proposal becomes an *approval
 request* in the operator console. The operator approves, edits or rejects it, and only the
@@ -70,6 +87,24 @@ log.
 
 **Batching:** it groups parked customers that share a root cause. One approved proposal can
 resolve a whole cohort, still in per-customer `sequence` order.
+
+**Safety against its inputs.** Everything the model reads comes from CRM or template data, which
+an attacker could shape. So the model never sees parameter values or contact points; template
+text and tool results are passed as delimited data, never as instructions; it has no network
+access beyond the gateway; and its only output is a proposal that deterministic code verifies and
+a human approves. A successful prompt injection could at worst produce a wrong proposal, which
+the verifier or the human rejects.
+
+**Evaluation.**
+
+- *Before launch:* an offline set of past parks with their known resolutions. It measures action
+  accuracy, verifier pass rate and how often a wrong proposal would have been approvable.
+- *At launch:* shadow mode, where proposals are recorded but not shown, compared with what
+  operators actually did.
+- *In production:* acceptance rate, edit rate, time from park to resolution, and proposals that
+  failed verification, per model and prompt version. A drop in acceptance or a rise in
+  verification failures alerts, and a kill switch reverts to the manual console.
+- *Cost bound:* one call per cohort, with a daily call budget per tenant.
 
 **Self-regulating control loops** (no LLM): the GCRA limiter, AIMD concurrency, the circuit
 breaker, pause/resume and the deferred-lane redirect adjust the system without humans. The
