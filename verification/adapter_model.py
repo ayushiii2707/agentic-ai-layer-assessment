@@ -43,6 +43,7 @@ class Config:
     outbox_resume_rows: int = 50_000
     breaker_failures: int = 5
     breaker_open_ms: tuple[int, int] = (2_000, 60_000)
+    probe_lease_ms: int = 5_000        # > the 3 s client timeout: a probe lost with its worker lapses
     backoff_ms: tuple[int, int] = (200, 30_000)
     max_attempts: int = 5           # while the breaker is CLOSED; outage time is free
     idempotency_window_ms: int = 24 * 3600_000   # A3: the provider remembers a key at least this long
@@ -151,28 +152,28 @@ class Breaker:
         self.fails: dict[str, int] = defaultdict(int)
         self.open_until: dict[str, int] = defaultdict(int)
         self.open_ms: dict[str, int] = defaultdict(lambda: cfg.breaker_open_ms[0])
-        self.probing: dict[str, bool] = defaultdict(bool)
+        self.probe_until: dict[str, int] = defaultdict(int)     # a probe is a lease, not a flag
         self.opened = 0
 
     def allow(self, tenant, now) -> bool:
         if self.state[tenant] == "OPEN" and now >= self.open_until[tenant]:
             self.state[tenant] = "HALF_OPEN"
         if self.state[tenant] == "HALF_OPEN":
-            if self.probing[tenant]:
+            if now < self.probe_until[tenant]:
                 return False
-            self.probing[tenant] = True
+            self.probe_until[tenant] = now + self.cfg.probe_lease_ms
             return True
         return self.state[tenant] == "CLOSED"
 
     def cancel_probe(self, tenant):
-        self.probing[tenant] = False
+        self.probe_until[tenant] = 0
 
     def success(self, tenant):
-        self.state[tenant], self.fails[tenant], self.probing[tenant] = "CLOSED", 0, False
+        self.state[tenant], self.fails[tenant], self.probe_until[tenant] = "CLOSED", 0, 0
         self.open_ms[tenant] = self.cfg.breaker_open_ms[0]
 
     def failure(self, tenant, now):
-        self.probing[tenant] = False
+        self.probe_until[tenant] = 0
         self.fails[tenant] += 1
         half_open = self.state[tenant] == "HALF_OPEN"
         if half_open or self.fails[tenant] >= self.cfg.breaker_failures:

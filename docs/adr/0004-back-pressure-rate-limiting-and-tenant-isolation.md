@@ -37,6 +37,9 @@ or database into an uncontrolled queue"*, and that unrelated customers are never
 - **Opens** on 5 consecutive failures, or on ≥ 50 % `5xx`/timeouts over at least 20 calls in 30 s.
 - While open, it sends **one probe** after 2 s. The wait doubles after each failed probe, up to
   60 s.
+- The probe is a **5 s lease** in the breaker's state, not a flag. Calls time out at 3 s, so a
+  live probe is never duplicated; if the pod holding it dies, the lease lapses and the next pod
+  probes. As a flag, a crash during the probe would block the tenant until someone restarted it.
 - A `429` is **not** a breaker failure; it is rate feedback for the limiter.
 
 ### 4. Retries

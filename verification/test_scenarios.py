@@ -208,6 +208,32 @@ class CrashMidFlight(Base):
         self.assert_invariants(s, evs)
 
 
+class CrashHoldingTheProbe(Base):
+    """The worker carrying a half-open breaker's only probe dies: the tenant must not stay blocked.
+
+    Found by the property-based tests. With the probe as a flag, it stayed set forever and every
+    event of the tenant waited in SENDING. As a 5 s lease it lapses and the next worker probes.
+    """
+
+    def test_lost_probe_lapses_and_the_tenant_drains(self):
+        s = Sim(Config(partitions=4))
+        evs = [event(f"P{c}", "T-0", f"K{c}", 1, 0) for c in range(4)]
+        s.provider.timeouts.append((0, 361))                 # opens the breaker
+        s.publish(evs)
+        crashed = []
+
+        def crash_the_prober(sim):
+            if not crashed and sim.breaker.state["T-0"] == "HALF_OPEN" and any(w.busy for w in sim.workers):
+                next(w for w in sim.workers if w.busy).crash()
+                crashed.append(sim.now)
+
+        s.run(12_000, stop_when_idle=False, on_tick=crash_the_prober)
+        s.run(s.now + 60_000)
+        self.assertTrue(crashed, "the scenario must crash the worker holding the probe")
+        self.assertTrue(all(s.ledger.status[(e["id"], 0)] == "ACCEPTED" for e in evs))
+        self.assert_invariants(s, evs)
+
+
 class RelayStopped(Base):
     """The CDC relay stops: fetching pauses, the outbox stays bounded, nothing is lost."""
 
