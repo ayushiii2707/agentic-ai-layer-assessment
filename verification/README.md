@@ -50,11 +50,14 @@ The scenarios check situations someone thought of. [`test_properties.py`](test_p
 lets [Hypothesis](https://hypothesis.readthedocs.io) generate them: up to six customers over three
 tenants with random sequences; invalid, unknown-template, consent-denied and provider-rejected
 events; outages, lost responses, a worker crash, redelivery, consent revocation and erasure at
-random times; then an operator fix or skip. I1 to I3 and I5 must hold mid-run, all five at the
+random times; tenant quarantines and their lift; then an operator fix, skip, cohort fix (which the
+requester cannot approve) or CRM correction, sometimes still invalid. I1 to I3 and I5 must hold mid-run, all five at the
 end, plus two compliance checks: nothing reaches a revoked consent (C1) and nothing reaches a
 customer after erasure (C2). A failure is shrunk to the smallest workload that still fails.
 
-Runs are derandomized, so CI is repeatable; `HYPOTHESIS_PROFILE=deep` tries 1,000 workloads.
+Runs are derandomized, so CI is repeatable: 300 workloads, about 5 s, reaching 92 % of the model's
+lines (the rest is the deferred lane, which `HotTenant` and `HotCustomer` exercise).
+`HYPOTHESIS_PROFILE=deep` tries 1,000.
 
 **Does it catch bugs?** [`test_mutations.py`](test_mutations.py) removes one safety rule at a time
 from a copy of the model and requires the property test to fail: parking disabled at both guards
