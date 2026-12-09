@@ -1,7 +1,9 @@
 """Render the submission PDFs with headless Chrome.
 
     docs/design.pdf      the design explanation alone; the brief allows at most two pages
-    docs/submission.pdf  the explanation, then the three diagrams and the C123 sample JSON
+    docs/submission.pdf  the explanation, then appendices: A the three required diagrams, B the C123
+                         story as input/result JSON pairs, C state diagrams and model-drawn backlog
+                         charts, D the remediation assistant's loop and an example proposal
 
 Usage: python3 docs/src/build_pdf.py   (needs `markdown`, from requirements-dev.txt, and Chrome or
 Chromium; set CHROME to its path if it is not found). The build fails if design.pdf exceeds two
@@ -26,12 +28,13 @@ DOCS = ROOT / "docs"
 REPO_URL = "https://github.com/ayushiii2707/agentic-ai-layer-assessment/blob/main/"
 MAX_DESIGN_PAGES = 2
 
+# The whole C123 story in order, each input beside the result it produced (two-column grid).
 EXAMPLES = [
-    "c123-e1.contact-requested.json",
-    "c123-e2.contact-requested.invalid.json",
-    "c123-e2.result.rejected.json",
-    "c123-e3.result.held.json",
-    "c123-e2-rev1.result.accepted.json",
+    "c123-e1.contact-requested.json", "c123-e1.result.accepted.json",
+    "c123-e2.contact-requested.invalid.json", "c123-e2.result.rejected.json",
+    "c123-e3.contact-requested.json", "c123-e3.result.held.json",
+    "c123-e2-rev1.contact-requested.fixed.json", "c123-e2-rev1.result.accepted.json",
+    None, "c123-e3.result.accepted.json",          # E3's last result: no new input, so the left cell is empty
 ]
 
 CSS = """
@@ -90,9 +93,14 @@ def appendix() -> str:
     for name, caption in [("normal-flow", "A2 · Normal flow: E1 for customer C123"),
                           ("poison-message", "A3 · Poison message: the mandatory C123 scenario")]:
         parts.append(f'<section class="appendix">{figure(name, caption)}</section>')
-    parts.append('<section class="appendix"><h2>Appendix B · Sample input and output (C123)</h2>'
+    parts.append('<section class="appendix"><h2>Appendix B · Sample input and output: the C123 story</h2>'
+                 '<p class="caption">Left: what the CRM published. Right: the result the adapter published for it. '
+                 'E3 is first HELD behind E2, then ACCEPTED after E2 revision 1.</p>'
                  '<div class="json-grid">')
     for name in EXAMPLES:
+        if name is None:
+            parts.append("<div></div>")
+            continue
         body = json.dumps(json.loads((ROOT / "contracts" / "examples" / name).read_text()), indent=2)
         parts.append(f'<div class="example"><p class="caption">contracts/examples/{name}</p>'
                      f'<pre>{html.escape(body)}</pre></div>')
