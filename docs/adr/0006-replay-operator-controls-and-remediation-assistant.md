@@ -66,8 +66,10 @@ of scope and unchanged.
   yesterday; CRM still publishes v2 parameters";
 - `cohortSize`: for example, 212 customers parked with the same reason in tenant T-042;
 - `proposedAction`: one of `SKIP`, `FIX`, `WAIT_FOR_UPSTREAM` or `ESCALATE_TO_CRM_TEAM`;
-- for a `FIX`, the **field names** that need values and their source (`CRM_REPUBLISH`,
-  `OPERATOR_INPUT` or `TEMPLATE_DEFAULT`), **never the values themselves**;
+- for a `FIX`, the **field names** that need values and their source, **never the values
+  themselves**: `CRM_REPUBLISH` (the CRM republishes each corrected event as `revision + 1`, which
+  releases each customer on arrival; ADR-0002), `TEMPLATE_DEFAULT` (one value for the whole
+  cohort, applied by a cohort fix) or `OPERATOR_INPUT` (single customers only);
 - `confidence`, `evidence[]`, the deterministic `verification` result, and the model and prompt
   version.
 

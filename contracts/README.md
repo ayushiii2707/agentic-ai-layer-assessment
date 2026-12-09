@@ -70,7 +70,8 @@ statuses, a backward-compatible minor version.
 
 Every `(eventId, revision)` produces **exactly one** terminal result. An operator `skip` therefore
 emits nothing for the blocking event, which already ended as `REJECTED` or `FAILED`; it is recorded
-in the audit log. A `fix` is a new revision, so it gets its own terminal result.
+in the audit log. A `fix`, or a corrected event the CRM republishes (same `id` and `sequence`, `revision + 1`), is a
+new revision, so it gets its own terminal result.
 
 ## Reason codes
 
@@ -87,13 +88,13 @@ in the audit log. A `fix` is a new revision, so it gets its own terminal result.
 | `RETRIES_EXHAUSTED` | TRANSIENT | no | `FAILED`, park |
 | `OUTCOME_UNKNOWN` | PROVIDER | no | `FAILED`, park: an attempt got no response over 20 h ago, so the provider may have forgotten its idempotency key; an operator decides |
 | `CUSTOMER_PARKED` | ORDERING | yes | `HELD` behind `blockedBy` |
-| `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its cap (1,000 per customer, 10,000 per quarantined tenant, 50,000 in total); CRM may republish later |
+| `PARKED_OVERFLOW` | ORDERING | yes | `REJECTED`: hold list at its cap (1,000 per customer, 10,000 per quarantined tenant, 50,000 in total); the CRM republishes these events as `revision + 1`, in sequence order, once the customer is released |
 | `TENANT_QUARANTINED` | ORDERING | yes | `HELD` behind the event that quarantined the tenant; released in order when an operator lifts the quarantine |
 | `CONSENT_NOT_GRANTED` | CONSENT | no | `SUPPRESSED` |
 | `CUSTOMER_ERASED` | CONSENT | no | `SUPPRESSED`: the customer was erased (GDPR Art. 17); held and later events are never sent |
 | `QUIET_HOURS_EXPIRED` | EXPIRY | no | `EXPIRED`: quiet hours outlasted `expiresAt` |
 | `TTL_EXCEEDED` | EXPIRY | no | `EXPIRED` |
-| `STALE_SEQUENCE` | ORDERING | no | `SKIPPED`: new id with `sequence` ≤ the customer's last terminal sequence |
+| `STALE_SEQUENCE` | ORDERING | no | `SKIPPED`: an event not seen before (new id or new revision) with `sequence` ≤ the customer's last terminal sequence: a re-emit, or a correction that arrived after the customer moved on |
 | `OPERATOR_SKIPPED` | OPERATOR | no | `SKIPPED`: held event discarded by an audited `skip` with `discardHeld` |
 
 Reasons carry field **names**, never values. The contract tests assert that no example result

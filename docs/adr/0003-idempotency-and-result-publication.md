@@ -53,9 +53,11 @@ version could hide a real change the CRM meant to send.
 
 `customer_state.last_sequence` is the high-water mark.
 
-- An event with `sequence ≤ last_sequence` and a **new** id is a stale re-emit. It is not sent; it
-  ends as `SKIPPED` with reason `STALE_SEQUENCE` and is counted, so the CRM still receives exactly
-  one terminal result for it.
+- An event **not seen before** (a new id, or a new revision of an old one) with
+  `sequence ≤ last_sequence` is stale: a re-emit, or a correction that arrives after the customer
+  moved on. It is not sent; it ends as `SKIPPED` with reason `STALE_SEQUENCE` and is counted, so
+  the CRM still receives exactly one terminal result for it. The one exception is a correction of
+  the event a customer is parked on, which releases the customer (ADR-0002).
 - `last_sequence` advances only when an event reaches a terminal status, never on fetch, so a
   re-fetch after a crash is not mistaken for a stale re-emit.
 - `sequence > last + 1` is a **gap**. It is counted and alerted, but **does not block**: an

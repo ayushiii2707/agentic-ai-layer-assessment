@@ -42,18 +42,29 @@ Classify every failure, then act on the class:
 - **Fix:** submit corrected E2′: same `id` and `sequence`, `revision + 1`. A new revision is a new
   ledger key and a new provider `Idempotency-Key`, so E2′ is never mistaken for a duplicate. E2′ is
   validated before anything changes; an invalid fix is refused and C123 stays parked.
+- **Correction from the CRM:** the CRM republishes E2 with the same `id` and `sequence` and
+  `revision + 1`. This is the path that needs no one to type values: when the cause is upstream
+  (a CRM release dropped a field), the CRM fixes and republishes, and each parked customer is
+  released as its correction arrives. The adapter treats it exactly like an operator fix: it is
+  validated first, recorded in the audit log with the CRM's service identity as the actor, and
+  released in the same transaction. If the correction is still invalid, it ends `REJECTED` as the
+  new blocking revision and C123 stays parked.
 - **Skip:** release without E2. E2 keeps its `REJECTED` (or `FAILED`) result, which is already
   terminal, so no second result is emitted; the skip and its justification go to the audit log.
 - **Discard held** (an option of skip): for example after consent was revoked, end the held events
   as `SKIPPED` (`OPERATOR_SKIPPED`) instead of releasing them. They were `HELD`, so this is their
   first and only terminal result.
 
-Either action **releases** C123 in **one database transaction**: C123 moves from `PARKED` to
+Any of these **releases** C123 in **one database transaction**: C123 moves from `PARKED` to
 `DEFERRED` with a count, and the hold list (E2′ first, then by `sequence`) is written as outbox
 rows that the CDC relay publishes to the deferred topic. A crash can therefore never leave C123
 released but its events unpublished. New C123 events keep queueing behind them until the count reaches zero,
 then C123 returns to `ACTIVE`. Consent and TTL are re-checked at send time, because held events
 may be hours old.
+
+A correction that arrives **after** C123 has moved on (E2 was skipped and E3 was sent) is never
+sent: it would reach the customer out of order. It ends `SKIPPED` with `STALE_SEQUENCE`, so the CRM
+still gets exactly one result for it.
 
 **Consistency of customer state.** Workers on the input topic, workers on the deferred topic and
 the operator API can all act on C123, possibly in different pods. The `customer_state` row is

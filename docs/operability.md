@@ -111,7 +111,8 @@ authorised by role and audited.
 2. **Parked spike.** Open the cohort in the console. If the assistant's proposal passed
    verification, review the diagnosis and approve; a cohort needs a second approver. If the cause
    is upstream, choose *wait for upstream*: the customers stay parked, bounded, until the CRM
-   republishes.
+   republishes the corrected events as `revision + 1`, which releases each customer as its
+   correction arrives.
 3. **Hold lists filling.** Find the largest cohorts; resolve them first. If the cause cannot be
    fixed soon, `skip` with `discardHeld` for customers whose held messages are obsolete. Never raise
    the cap without a capacity review: the cap is what keeps the database from becoming a queue.

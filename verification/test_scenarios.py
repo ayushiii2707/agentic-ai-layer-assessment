@@ -115,6 +115,35 @@ class MandatoryScenario(Base):
         self.assertEqual([e for _, e, _ in s.provider.sent["C123"]], ["E1", "E4"], "C123 is active again")
         self.assert_invariants(s, self.published)
 
+    def test_crm_correction_releases_in_order(self):
+        e2_fixed = dict(self.c123[1], parameters=FULL, revision=1, time=self.sim.now)
+        self.sim.publish([e2_fixed])
+        self.sim.run(self.sim.now + 30_000)
+        self.assertEqual(self.sim.ledger.status[("E2", 1)], "ACCEPTED")
+        self.assertEqual(self.sim.ledger.status[("E3", 0)], "ACCEPTED")
+        self.assertEqual([seq for seq, _, _ in self.sim.provider.sent["C123"]], [41, 42, 43])
+        self.assertEqual(self.sim.ledger.audit[-1]["actor"], "crm-publisher")
+        self.assert_invariants(self.sim, self.published + [e2_fixed])
+
+    def test_invalid_crm_correction_keeps_the_customer_parked(self):
+        still_bad = dict(self.c123[1], revision=1, time=self.sim.now)
+        self.sim.publish([still_bad])
+        self.sim.run(self.sim.now + 10_000)
+        self.assertEqual(self.sim.ledger.status[("E2", 1)], "REJECTED")
+        self.assertIn("C123", self.sim.keys.parked)
+        self.assertEqual(self.sim.keys.parked["C123"].blocking["revision"], 1)
+        self.assert_invariants(self.sim, self.published + [still_bad])
+
+    def test_correction_after_a_skip_is_never_sent(self):
+        self.sim.operator_skip("C123", "oncall", "superseded by a phone call")
+        self.sim.run(self.sim.now + 30_000)
+        late = dict(self.c123[1], parameters=FULL, revision=1, time=self.sim.now)
+        self.sim.publish([late])
+        self.sim.run(self.sim.now + 10_000)
+        self.assertEqual(self.sim.ledger.status[("E2", 1)], "SKIPPED")
+        self.assertEqual([seq for seq, _, _ in self.sim.provider.sent["C123"]], [41, 43])
+        self.assert_invariants(self.sim, self.published + [late])
+
     def test_invalid_fix_changes_nothing(self):
         with self.assertRaises(ValueError):
             self.sim.operator_fix("C123", {"clinicName": "York"}, "oncall@t-042", "wrong field")

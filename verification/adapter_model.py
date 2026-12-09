@@ -341,9 +341,17 @@ class PartitionWorker:
                 s.keys.deferred[cust] -= 1
             self.done.add(it.offset)
             return
-        # Stage 2b: sequence guard. The high-water mark moves only with terminal outcomes, so a
-        # re-fetch after a crash is never mistaken for a stale event.
-        if env["revision"] == 0 and status is None and env["sequence"] <= s.keys.last_terminal_seq.get(cust, -1):
+        # Stage 2b: a correction of the event the customer is parked on releases it (ADR-0002).
+        parked = s.keys.parked.get(cust)
+        if (parked and status is None and not self.deferred_lane and env["id"] == parked.blocking["id"]
+                and env["revision"] > parked.blocking["revision"]):
+            s.upstream_correction(cust, env, now)
+            self.done.add(it.offset)
+            return
+        # Stage 2c: sequence guard. The high-water mark moves only with terminal outcomes, so a
+        # re-fetch after a crash is never mistaken for a stale event. Any event not seen before,
+        # including a correction that arrives after the customer moved on, is stale below it.
+        if status is None and env["sequence"] <= s.keys.last_terminal_seq.get(cust, -1):
             s.metrics["stale_sequence_dropped"] += 1
             s.ledger.record(env, "SKIPPED", now, reason="STALE_SEQUENCE")   # still one terminal result
             self.done.add(it.offset)
@@ -664,6 +672,19 @@ class Sim:
             self.keys.last_terminal_seq[customer] = max(
                 [self.keys.last_terminal_seq.get(customer, -1)] + [e["sequence"] for e in parked.held])
         self._release(customer, [] if discard_held else parked.held)
+
+    def upstream_correction(self, customer, corrected, now):
+        """The CRM republished the blocking event as revision + 1: validated, audited, released."""
+        parked = self.keys.parked[customer]
+        reason = validate(corrected)
+        self.ledger.audit.append({"action": "FIX", "customerId": customer, "eventId": corrected["id"],
+                                  "revision": corrected["revision"], "actor": "crm-publisher",
+                                  "valid": reason is None, "time": now})
+        if reason:
+            self.ledger.record(corrected, "REJECTED", now, reason=reason)   # new blocking revision
+            parked.blocking = corrected
+            return
+        self._release(customer, [corrected] + parked.held)
 
     def operator_fix(self, customer, parameters_patch, actor, justification):
         parked = self.keys.parked[customer]

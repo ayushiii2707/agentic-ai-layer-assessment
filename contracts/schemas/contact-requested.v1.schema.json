@@ -122,7 +122,7 @@
           "format": "date-time"
         },
         "revision": {
-          "description": "0 when published by the CRM. Incremented only by an operator fix or forced re-send; part of the provider idempotency key.",
+          "description": "0 when first published. A correction of the same event (same id and sequence) is revision + 1, whether the CRM republishes it or an operator fixes it; a forced re-send also increments it. Part of the provider idempotency key.",
           "type": "integer",
           "minimum": 0
         }
