@@ -2,11 +2,12 @@
 
 The scenario tests check situations someone thought of. Here Hypothesis generates the
 situations: several customers and tenants with random sequences, poison events of every kind,
-provider outages, lost responses, 422s, worker crashes, consent revocations, erasures and
-operator fixes or skips, in random order and timing. Before and after the operator
-acts, the invariants of `assert_invariants` must hold, and two compliance checks: a revoked
-consent is never sent to (C1), and an erased customer gets nothing more (C2). When one fails, Hypothesis shrinks the workload to the smallest
-one that still fails, which is the counterexample to read.
+provider outages, lost responses, 422s, worker crashes, consent revocations, erasures and tenant
+quarantines, then an operator fix, skip, cohort fix or CRM correction, in random order and timing.
+Before and after the operator acts, the invariants of `assert_invariants` must hold, and two
+compliance checks: a revoked consent is never sent to (C1), and an erased customer gets nothing
+more (C2). When one fails, Hypothesis shrinks the workload to the smallest one that still fails,
+which is the counterexample to read.
 
 The runs are derandomized, so CI is deterministic; `HYPOTHESIS_PROFILE=deep` explores more.
 """
@@ -25,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from adapter_model import Config, Sim, event  # noqa: E402
 from test_scenarios import APPT, FULL, Base  # noqa: E402
 
-settings.register_profile("ci", max_examples=60, deadline=None, derandomize=True,
+settings.register_profile("ci", max_examples=300, deadline=None, derandomize=True,
                           suppress_health_check=[HealthCheck.too_slow])
 settings.register_profile("deep", max_examples=1_000, deadline=None,
                           suppress_health_check=[HealthCheck.too_slow])
@@ -37,9 +38,10 @@ KINDS = ("ok", "ok", "ok", "missing_param", "unknown_template", "consent_denied"
 @st.composite
 def workloads(draw):
     customers = draw(st.integers(2, 6))
+    tenants = draw(st.integers(1, 3))                   # one tenant makes quarantines hold events
     events = []
     for c in range(customers):
-        tenant = f"T-{draw(st.integers(0, 2))}"
+        tenant = f"T-{draw(st.integers(0, tenants - 1))}"
         count = draw(st.integers(1, 6))
         seqs = sorted(draw(st.lists(st.integers(1, 30), min_size=count, max_size=count, unique=True)))
         for seq in seqs:
@@ -71,7 +73,9 @@ def workloads(draw):
         "redeliver": draw(st.booleans()),
         "revoke": draw(st.booleans()),
         "erase_at": draw(st.none() | st.integers(0, 6_000)),
-        "resolve": draw(st.sampled_from(["fix", "skip", "skip_discard", "none"])),
+        "quarantine": draw(st.booleans()),             # a low threshold, so tenants can trip it
+        "correction_valid": draw(st.booleans()),       # an invalid one becomes the new blocking revision
+        "resolve": draw(st.sampled_from(["fix", "skip", "skip_discard", "crm_correction", "cohort", "none"])),
     }
     return published, faults
 
@@ -80,7 +84,7 @@ class GeneratedWorkloads(Base):
     @given(workloads())
     def test_invariants_hold_for_any_workload(self, workload):
         published, faults = workload
-        s = Sim(Config(partitions=4, quarantine_customers=1_000))
+        s = Sim(Config(partitions=4, quarantine_customers=2 if faults["quarantine"] else 1_000))
         envs = [env for env, _ in published]
         for env, reject in published:
             if reject:
@@ -114,8 +118,21 @@ class GeneratedWorkloads(Base):
 
         s.run(12_000, stop_when_idle=False, on_tick=faults_on_tick)
         self.assert_invariants(s, envs, settled=False)       # I1-I3 and I5 hold mid-run too
-        for customer in sorted(s.keys.parked):
-            if faults["resolve"] == "fix":
+        for tenant in sorted(s.quarantined):              # the tenant-level cause is fixed first
+            s.operator_lift_quarantine(tenant, "oncall", "generated lift")
+        parked = sorted(s.keys.parked)
+        if faults["resolve"] == "cohort" and parked:
+            with self.assertRaises(PermissionError):         # nobody approves their own cohort
+                s.operator_resolve_cohort(parked, FULL, "oncall", "oncall", "generated cohort")
+            self.assertEqual(sorted(s.keys.parked), parked, "a refused cohort changes nothing")
+            s.operator_resolve_cohort(parked, FULL, "oncall", "lead", "generated cohort")
+        for customer in sorted(s.keys.parked) if faults["resolve"] != "cohort" else []:
+            if faults["resolve"] == "crm_correction":
+                blocking = s.keys.parked[customer].blocking
+                params = FULL if faults["correction_valid"] else {"firstName": "Asha"}
+                s.upstream_correction(customer, {**blocking, "templateId": APPT[0], "templateVersion": APPT[1],
+                                                 "parameters": params, "revision": blocking["revision"] + 1}, s.now)
+            elif faults["resolve"] == "fix":
                 try:
                     s.operator_fix(customer, FULL, "oncall", "generated fix")
                 except ValueError:
