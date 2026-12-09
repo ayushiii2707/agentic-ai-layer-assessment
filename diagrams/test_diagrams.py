@@ -69,5 +69,15 @@ class Diagrams(unittest.TestCase):
                     self.assertTrue((HERE / f"{name}.{ext}").is_file())
 
 
+class Charts(unittest.TestCase):
+    """The backlog charts are exactly what the reference model produces (about 30 s)."""
+
+    def test_charts_match_a_fresh_model_run(self):
+        import charts
+        for name, content in charts.render_all().items():
+            with self.subTest(file=name):
+                self.assertEqual((HERE / name).read_text(), content, "run `python3 diagrams/src/charts.py`")
+
+
 if __name__ == "__main__":
     unittest.main()

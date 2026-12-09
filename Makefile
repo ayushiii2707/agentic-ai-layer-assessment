@@ -20,8 +20,9 @@ test-diagrams: ## Check generated diagrams match their spec and are well-formed
 test-verification: ## Run the reference-model scenarios (mandatory C123, burst, outage, crash, hot tenant)
 	$(PYTHON) -m unittest discover -s verification -v
 
-diagrams: ## Regenerate the sequence diagrams from diagrams/src/flows.py
+diagrams: ## Regenerate the sequence and state diagrams, and the backlog charts from the model
 	$(PYTHON) diagrams/src/flows.py
+	$(PYTHON) diagrams/src/charts.py
 
 capacity: ## Print every capacity figure with its derivation
 	$(PYTHON) verification/capacity.py

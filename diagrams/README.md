@@ -13,6 +13,13 @@ renders natively.
 | Customer and tenant state (ADR-0002, 0004, 0005) | [customer-states.svg](customer-states.svg) | [customer-states.mmd](customer-states.mmd) |
 | Remediation assistant loop (ADR-0006) | [assistant-loop.svg](assistant-loop.svg) | [assistant-loop.mmd](assistant-loop.mmd) |
 
+Two charts are drawn from the reference model rather than by hand:
+[backlog-burst.svg](backlog-burst.svg) and [backlog-outage.svg](backlog-outage.svg).
+
+![Burst backlog](backlog-burst.svg)
+
+![Outage backlog](backlog-outage.svg)
+
 ## Component view
 
 ![Component view](component.svg)
@@ -46,6 +53,8 @@ renders natively.
 - The state diagrams are generated the same way from [`src/states.py`](src/states.py) by
   [`src/statediag.py`](src/statediag.py), and share the same check. A test also fails if the
   delivery-state diagram misses any status in the result-event schema.
+- The backlog charts come from [`src/charts.py`](src/charts.py), which re-runs the Burst and
+  Outage scenarios with a fixed seed; a test fails if a chart differs from a fresh run.
 - The component view is laid out by hand: edit `component.svg` and keep `component.mmd` in step.
 
 **Colour key:**
