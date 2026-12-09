@@ -73,4 +73,11 @@ make pdf       # rebuild docs/design.pdf and docs/submission.pdf (needs Chrome o
 
 In scope: the adapter service and its immediate dependencies (broker topics, ledger, rate limiter,
 consent cache, operator API). Out of scope, per the brief: the CRM, the AI application and the
-provider platform, which are treated as given contracts.
+provider platform, which are treated as given contracts. What this design needs from them is listed as assumptions A2, A3, A6 and
+A10.
+
+**No deployable code, as the brief requires.** The design is expressed as contracts (JSON Schema,
+AsyncAPI, OpenAPI), data models and pseudocode-level rules in the ADRs. `verification/` is an
+*executable specification*: a single-process simulation on a virtual clock, with no network,
+broker or database, used as a test oracle for the design's claims. It cannot be deployed and is
+not the adapter. `scripts/` and the CI workflow only check this repository.
