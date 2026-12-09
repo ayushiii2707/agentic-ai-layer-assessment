@@ -54,7 +54,8 @@ class Diagrams(unittest.TestCase):
                 self.assertIn(f'"{status}', mmd)
 
     def test_state_diagrams_cover_the_documented_states(self):
-        must = {"customer-states": ("PARKED", "DEFERRED", "ERASED", "QUARANTINED", "count reaches 0"),
+        must = {"customer-states": ("PARKED", "DEFERRED", "ERASED", "QUARANTINED", "count reaches 0",
+                                    "operator lift", "ACTIVE --> ERASED"),
                 "assistant-loop": ("VERIFYING", "V1–V7", "second person approves", "DISCARDED")}
         for name, terms in must.items():
             text = (HERE / f"{name}.mmd").read_text()

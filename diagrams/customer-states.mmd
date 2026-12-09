@@ -17,4 +17,6 @@ stateDiagram-v2
     PARKED --> ERASED : erasure
     CDEFERRED --> ERASED : erasure
     TACTIVE --> QUARANTINED : 20 customers, one reason, 60 s
+    QUARANTINED --> TACTIVE : operator lift, audited · held released in order
+    ACTIVE --> ERASED : erasure
     ERASED --> [*]

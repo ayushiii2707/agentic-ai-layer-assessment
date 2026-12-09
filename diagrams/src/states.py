@@ -52,7 +52,7 @@ CUSTOMER = StateDiagram(
         State("CDEFERRED", "DEFERRED", 500, 300, "park", note="count of lane events"),
         State("ERASED", "ERASED", 840, 200, "end", note="tombstone, 8 days", terminal=True),
         State("TACTIVE", "TENANT ACTIVE", 140, 480, "ok"),
-        State("QUARANTINED", "QUARANTINED", 560, 480, "bad", note="tenant hold ≤ 10,000"),
+        State("QUARANTINED", "QUARANTINED", 640, 480, "bad", note="tenant hold ≤ 10,000"),
     ),
     edges=(
         Edge("ACTIVE", "PARKED", "deterministic failure", 0.45, "bad"),
@@ -62,7 +62,9 @@ CUSTOMER = StateDiagram(
         Edge("CDEFERRED", "ACTIVE", "count reaches 0", 0.3, "ok", -12),
         Edge("PARKED", "ERASED", "erasure", 0.5),
         Edge("CDEFERRED", "ERASED", "erasure", 0.5),
-        Edge("TACTIVE", "QUARANTINED", "20 customers, one reason, 60 s", 0.5, "bad"),
+        Edge("TACTIVE", "QUARANTINED", "20 customers, one reason, 60 s", 0.5, "bad", 14),
+        Edge("QUARANTINED", "TACTIVE", "operator lift, audited · held released in order", 0.5, "ok", -14),
+        Edge("ACTIVE", "ERASED", "erasure", 0.78),
     ),
     bands=(("customer_state", 74, 360), ("tenant_state", 400, 545)),
 )
