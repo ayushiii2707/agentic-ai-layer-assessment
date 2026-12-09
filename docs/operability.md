@@ -14,7 +14,7 @@ The adapter makes two kinds of promise, so it is measured in two ways.
 |-----------|---------------------------------|
 | Per-customer order | An *order checker* consumes the result topic and asserts that each customer's `ACCEPTED` sequences only increase, for tenants with the `STRICT` policy. Two cases are out of order by design and excluded: `FORCE_RESEND` replays (their `data.adapter.replayId` resolves to that mode in the audit log), and fixes for `INDEPENDENT` tenants, whose events are declared independent (A5). |
 | No duplicate message | Two `ACCEPTED` results with different `providerMessageId` for one `(eventId, revision)`. Idempotent replays by the provider are expected and counted separately. |
-| Provider limit respected | Any `429` means the limiter and the provider disagree. A rate above 0.1 % of calls for 5 minutes pages. |
+| Provider limit respected | The limiter counts its own grants per tenant per second; any second above 100 pages. A `429` is the provider's view of the same limit: a single one can come from the provider counting windows differently, so `429`s page only above 0.1 % of calls for 5 minutes. |
 | Nothing unaccounted | A *reconciler* compares event ids on the input topic with the ledger every 5 minutes. An event older than 15 minutes with no ledger row pages. |
 
 These are the same invariants the [verification model](../verification/README.md) checks (I1–I4),

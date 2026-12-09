@@ -36,6 +36,9 @@ leaves HOL blocking in place.
    membership, so a rolling deploy or a pod restart does not move partitions it does not have to.
    Calls still in flight on a revoked partition may finish; the new owner re-sends them with the
    same `Idempotency-Key` (ADR-0003), so a rebalance can never cause a duplicate message.
+5. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
+   is terminal, durably parked, or durably redirected (ADR-0002, ADR-0004), so a poison event never
+   "sticks" the committed offset.
 6. **A worker that lost its partition cannot act on it (fencing).** A pod paused by garbage
    collection or a network partition may not learn of a revocation for seconds, and may still
    try to send or record. Neither can do harm, because the database decides, not the pod:
@@ -49,9 +52,6 @@ leaves HOL blocking in place.
      stale worker's write matches no row and is discarded, so it cannot add a second result.
    - What the stale worker *can* still do is finish a call it had already started. The new owner
      re-sends that event with the same key, and the provider returns the original response (A3).
-5. **Offsets commit at the contiguous completion watermark.** An event counts as complete when it
-   is terminal, durably parked, or durably redirected (ADR-0002, ADR-0004), so a poison event never
-   "sticks" the committed offset.
 
 ## Alternatives considered
 
@@ -66,8 +66,9 @@ leaves HOL blocking in place.
 
 - ➕ The broker's retention (7 days) is the **only** large buffer. A 30-min outage at 1,000/s is
   ≈ 1.8 M events ≈ 2.7 GB, about 0.3 % of retention capacity. Replay by offset or time is native.
-- ➕ Throughput scales with *distinct keys*, not partitions. Scaling out = adding pods; Kafka
-  rebalances partitions across them.
+- ➕ Consumer parallelism scales with *distinct keys*, not partitions, and pods are added for CPU
+  and in-flight work (ADR-0004 §8); Kafka rebalances partitions across them. Egress does not grow
+  with pods: it is capped per tenant by the provider, so it grows with tenants (A1).
 - ➖ The key-level consumer keeps per-partition state in memory; it must be rebuilt after a
   rebalance. The durable **customer state table** (ADR-0002) is the source of truth, so a new
   owner reloads parked and deferred customers before resuming the partition.

@@ -53,6 +53,13 @@ Stated so that no claim is implied that is not checked here:
 - **Redis or Cloud SQL failure**, and Kafka rebalancing beyond a single worker crash. Fencing of a
   paused worker is modelled only as discarding responses for an older worker generation.
 - **Transport and security** (IAM, mTLS, encryption): covered by ADR-0005, not by simulation.
+- **Network jitter between the adapter and the provider.** I3 is measured when the provider stub
+  receives each call, which in the model is the moment of dispatch. The 10 req/s gap between the
+  limiter's 90 + 10 burst and real traffic patterns is what absorbs jitter in production.
+
+The limiter class is called `TokenBucket`: a bucket of 10 tokens refilled at 90 per second admits
+exactly the requests that GCRA with rate 90 and burst 10 admits, so the model and ADR-0004 describe
+the same limiter.
 
 ```bash
 make test-verification     # about 40 s

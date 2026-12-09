@@ -43,7 +43,7 @@ result**.
 **The provider is the ceiling, so the design respects it by construction.** Each tenant has a GCRA
 limiter in Redis at 90 req/s with a burst of 10, so no second can exceed 100. A `429` sets a shared
 `not_before` that every pod honours. AIMD caps in-flight calls per tenant at 100, which Little's law
-gives as 90/s × 1 s p99. A per-tenant circuit breaker turns an outage into one probe at a time
+gives as 100 req/s × 1 s p99. A per-tenant circuit breaker turns an outage into one probe at a time
 (ADR-0004).
 
 **Back-pressure makes Kafka the queue.** At 2,000 buffered events a worker pauses fetching
