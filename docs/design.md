@@ -71,7 +71,7 @@ extra pods would add rebalances, not throughput. More tenants, not more pods, ra
 | Call unanswered, then a long outage | Not retried once over 20 h old, inside the provider's 24 h key window | `FAILED` `OUTCOME_UNKNOWN`; an operator decides, no blind duplicate |
 | Poison event | Customer parked; later events held | Others unaffected; holds capped |
 | Whole tenant fails (template withdrawn) | After 20 customers with one reason in 60 s, the tenant is quarantined, not every customer | 10,000 held for the tenant; others unaffected |
-| Redis down | Pods fall back to `90 / pod_count` each | Slower, never over the limit |
+| Redis down | Pods fall back to `90 / max_pods` each | Slower, never over the limit |
 | Result relay down | Outbox grows; at 250,000 rows fetching pauses | Bounded; resumes on recovery |
 | Consent revoked while queued | Live cache checked before every send | `SUPPRESSED`, never sent |
 | Customer erased while queued | Tombstone outlives every broker copy | `SUPPRESSED` `CUSTOMER_ERASED`, never sent |

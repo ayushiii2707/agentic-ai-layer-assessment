@@ -42,6 +42,8 @@ leaves HOL blocking in place.
    - **Dispatch is a claim.** Before sending, the worker sets `customer_state.in_flight_event` in
      a transaction conditional on the row's version and on no other event being in flight. The
      new owner's claim bumps the version, so a stale worker's claim for the next event fails.
+     The claim is written in the same transaction that persists `SENDING` (ADR-0003), so fencing
+     adds no database round trip: each send is still two transactions.
    - **Every ledger transition is a compare-and-set** on the expected current status
      (`UPDATE … WHERE status = 'SENDING'`). If the new owner already recorded the outcome, the
      stale worker's write matches no row and is discarded, so it cannot add a second result.

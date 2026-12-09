@@ -16,7 +16,12 @@ or database into an uncontrolled queue"*, and that unrelated customers are never
 - One **GCRA** limiter per tenant, held in Memorystore for Redis Cluster and updated atomically
   with a Lua script. It is shared by all pods.
 - It is configured at **90 req/s with a burst of 10**, so no 1-second window can exceed 100.
-- If Redis is unavailable, each pod **fails closed** to a local quota of `90 / pod_count`.
+- If Redis is unavailable, each pod **fails closed** to a local quota of `90 / max_pods` per
+  tenant, shared by its input and deferred-lane consumers: 90 ÷ 12 = 7.5 req/s. Dividing by the
+  *current* pod count would be unsafe: during a scale-out, pods that have not yet seen the new
+  count would each still take the larger share, and together exceed 100. The maximum is fixed in
+  configuration, so the sum can never pass 90 however many pods run. Throughput drops while Redis
+  is down; the limit holds.
 - A `429` sets the tenant's `not_before = now + Retry-After` in Redis, so **every** pod backs off,
   not just the one that was throttled.
 

@@ -96,7 +96,7 @@ Cause-based alerts, each with a runbook below:
 | Many parks, one reason | Upstream contract change (for example a new required template field) | parks by reason and `fields`; recent template or schema change | Approve or edit the assistant's cohort proposal; ask the CRM team to republish |
 | Results stop, sending stops | Result relay down | `adapter_outbox_unrelayed_rows`, connector status | Restart the connector; fetching resumes below 50,000 rows |
 | `429`s appear | Limiter misconfigured, or the provider lowered the quota | `adapter_provider_requests_total{code="429"}` by tenant; `Retry-After` values | Lower that tenant's limiter rate; `not_before` already backs every pod off |
-| Throughput halves, no errors | Redis unavailable, so pods fall back to `90 / pod_count` | Redis health, `adapter_limiter_wait_seconds` | Restore Redis; correctness is unaffected |
+| Throughput halves, no errors | Redis unavailable, so pods fall back to `90 / max_pods` | Redis health, `adapter_limiter_wait_seconds` | Restore Redis; correctness is unaffected |
 | Everything pauses for about a minute | Cloud SQL failover | database failover event | Nothing: in-flight `SENDING` rows retry with the same key |
 
 ## Runbooks
