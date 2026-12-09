@@ -9,6 +9,7 @@ read in one sitting. Its job is to turn the design's claims into checks that pas
 | [`adapter_model.py`](adapter_model.py) | Broker, partition worker (stages 1–8), ledger and outbox, customer state, GCRA limiter, circuit breaker, provider stub |
 | [`test_scenarios.py`](test_scenarios.py) | One test class per claim |
 | [`test_properties.py`](test_properties.py) | Property-based tests: Hypothesis generates workloads and faults, and every invariant must hold |
+| [`test_mutations.py`](test_mutations.py) | Mutation tests: the property test must fail on each copy of the model with one safety rule removed |
 | [`remediation_verifier.py`](remediation_verifier.py), [`test_remediation.py`](test_remediation.py) | The assistant's deterministic verifier (V1 to V7) and the run over its evaluation set |
 | [`capacity.py`](capacity.py), [`test_capacity.py`](test_capacity.py) | Every figure in [`../docs/capacity.md`](../docs/capacity.md), computed; the test fails if the document and the code disagree |
 
@@ -36,6 +37,7 @@ match [`../contracts`](../contracts/README.md) and [ADR-0004](../docs/adr/0004-b
 | `CrashHoldingTheProbe` | The worker carrying a half-open breaker's only probe dies: the probe is a lease, so it lapses and the tenant drains (found by the property tests) |
 | `CrashMidFlight` | A worker dies with calls in flight: the redelivered events reuse their `Idempotency-Key`, so the provider sees each one once |
 | `RelayStopped` | The result relay stops for 30 s: fetching pauses, unrelayed outbox rows stay under the pause threshold plus the in-memory buffers, the backlog waits in Kafka, and every event is delivered after the relay recovers |
+| `CohortFix` | A CRM release drops a field for one tenant: 40 customers park and are fixed as one cohort; the requester cannot approve it, a second person can, and each customer is released in order |
 | `HotTenant` | One tenant floods at 2,000/s: it is redirected to the deferred lane and stays under its limit, while other tenants' p99 latency stays under 2 s |
 | `HotCustomer` | A CRM loop sends 600 events for one customer at 1,000/s: the flood moves to the deferred lane, arrives in exact sequence, and partition neighbours keep p99 under 2 s |
 | `TenantWideFault` | A tenant's template is withdrawn: fewer than 40 of its 300 customers park before the tenant is quarantined; healthy tenants are untouched; after the fix and an audited lift every held event is delivered in order |
@@ -54,9 +56,10 @@ customer after erasure (C2). A failure is shrunk to the smallest workload that s
 
 Runs are derandomized, so CI is repeatable; `HYPOTHESIS_PROFILE=deep` tries 1,000 workloads.
 
-**Does it catch bugs?** Each of these changes to the model, made one at a time, fails the property
-test: parking disabled at both guards; no deduplication of terminal events; consent revocation
-ignored; an erased customer's buffered events still sent. **It found one:** a worker crash while
+**Does it catch bugs?** [`test_mutations.py`](test_mutations.py) removes one safety rule at a time
+from a copy of the model and requires the property test to fail: parking disabled at both guards
+(caught by I5), no deduplication of terminal events (I4), consent revocation ignored (C1), an
+erased customer's buffered events still sent (C2). A control run of the unchanged copy must pass. **It found one:** a worker crash while
 holding a half-open breaker's probe blocked the tenant for ever. ADR-0004 now makes the probe a
 lease, and `CrashHoldingTheProbe` pins the case.
 

@@ -9,7 +9,7 @@ Makes the change, one decision per commit, and proves each commit with `make che
 | `docs/adr/` | Context, Decision, Alternatives considered, Consequences. Numbers link to the capacity model. |
 | `contracts/` | A schema change updates its examples and tests in the same commit. Output status and reason codes come from the catalogue in `contracts/README.md`. |
 | `diagrams/` | Sequences are generated: edit `diagrams/src/flows.py`, run `make diagrams`, commit spec and output together. The component view is hand-laid; keep `component.mmd` in step. |
-| `verification/` | A design claim that can be simulated gets a scenario; the four invariants are asserted in every scenario. |
+| `verification/` | A design claim that can be simulated gets a scenario; the five invariants are asserted in every scenario and in the property-based tests. |
 | `docs/capacity.md` | Every figure comes from `verification/capacity.py`; the test rejects any other. |
 | `docs/*.pdf` | Rebuilt with `make pdf`, committed after every source it renders. |
 

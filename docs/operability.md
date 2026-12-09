@@ -16,8 +16,9 @@ The adapter makes two kinds of promise, so it is measured in two ways.
 | No duplicate message | Two `ACCEPTED` results with different `providerMessageId` for one `(eventId, revision)`. Idempotent replays by the provider are expected and counted separately. |
 | Provider limit respected | The limiter counts its own grants per tenant per second; any second above 100 pages. A `429` is the provider's view of the same limit: a single one can come from the provider counting windows differently, so `429`s page only above 0.1 % of calls for 5 minutes. |
 | Nothing unaccounted | A *reconciler* compares event ids on the input topic with the ledger every 5 minutes. An event older than 15 minutes with no ledger row pages. |
+| Nothing overtakes a failure | The order checker also holds, per customer, the sequence of any `REJECTED` or `FAILED` result that has not been fixed or skipped; an `ACCEPTED` result with a higher sequence pages. Same exclusions as above. |
 
-These are the same invariants the [verification model](../verification/README.md) checks (I1–I4),
+These are the same invariants the [verification model](../verification/README.md) checks (I1–I5),
 so the tests and production watch for the same failures.
 
 **Timeliness is a service-level objective (SLO)**, over 28 days:

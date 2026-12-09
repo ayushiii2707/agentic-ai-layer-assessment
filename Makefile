@@ -17,7 +17,7 @@ test-contracts: ## Validate schemas, examples, AsyncAPI and OpenAPI documents
 test-diagrams: ## Check generated diagrams match their spec and are well-formed
 	$(PYTHON) -m unittest discover -s diagrams -v
 
-test-verification: ## Run the reference-model scenarios (mandatory C123, burst, outage, crash, hot tenant)
+test-verification: ## Run the reference-model scenarios, property-based tests, verifier and capacity checks
 	$(PYTHON) -m unittest discover -s verification -v
 
 diagrams: ## Regenerate the sequence and state diagrams, and the backlog charts from the model

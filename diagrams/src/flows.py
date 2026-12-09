@@ -1,5 +1,6 @@
 """Specs for the two required sequence diagrams. Run `python3 diagrams/src/flows.py` to regenerate
-diagrams/normal-flow.{mmd,svg} and diagrams/poison-message.{mmd,svg}."""
+diagrams/normal-flow.{mmd,svg} and diagrams/poison-message.{mmd,svg}, and the state diagrams
+specified in states.py; `--check` fails if any generated file differs from its spec."""
 from __future__ import annotations
 
 import sys

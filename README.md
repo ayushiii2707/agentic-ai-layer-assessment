@@ -53,17 +53,39 @@ Everything above, with the diagrams and sample JSON as appendices, is also in on
 | [`docs/operability.md`](docs/operability.md) | SLOs, invariant checks, metrics, alerts, diagnosis and runbooks |
 | [`docs/security-compliance.md`](docs/security-compliance.md) | Data inventory, threat model and legal duties mapped to controls |
 | [`docs/adr/`](docs/adr/README.md) | Architecture Decision Records |
-| [`contracts/`](contracts/README.md) | Input envelope and result event schemas, C123 examples, AsyncAPI and operator OpenAPI |
-| [`diagrams/`](diagrams/README.md) | Component view, normal-flow and poison-message sequences |
-| [`verification/`](verification/README.md) | Executable reference model and scenario tests that prove the design's claims |
+| [`contracts/`](contracts/README.md) | Input envelope and result event schemas, C123 examples, AsyncAPI and operator OpenAPI, and the remediation assistant's prompt, tools and evaluation set |
+| [`diagrams/`](diagrams/README.md) | Component view, normal-flow and poison-message sequences, state diagrams, and backlog charts drawn from the model |
+| [`verification/`](verification/README.md) | Executable reference model, scenario tests and property-based tests that check the design's claims |
 | [`AGENTS.md`](AGENTS.md), [`agents/`](agents/memory.md) | Working agreement: the loop, role guides, playbook, guardrail settings and project memory |
 | [`scripts/`](scripts/check_repo.py) | Guardrail checks run by `make check` and CI |
+
+## Beyond the brief
+
+Each of these is checked by `make check`, not just described:
+
+- **The design runs.** `verification/` simulates the adapter on a virtual clock. Scenario tests
+  replay the mandatory C123 case, the 3,000/s burst, a provider outage, crashes, hot tenants and
+  lost responses, and assert five invariants: per-customer order, no duplicate, the 100 req/s
+  limit, one terminal result per event, and nothing overtaking a failure.
+- **Generated workloads found a real bug.** Hypothesis generates customers, bad events, outages,
+  crashes, revocations, erasures, quarantines and every kind of fix. It found that a pod dying
+  while holding the circuit breaker's probe would block a tenant for ever; ADR-0004 now makes the
+  probe a lease. Four deliberate bugs planted in the model are each caught.
+- **Numbers are computed, not typed.** Every capacity figure comes from `verification/capacity.py`,
+  and a test fails if `docs/capacity.md` disagrees.
+- **Pictures cannot drift.** Sequence and state diagrams are generated from one spec as SVG and
+  Mermaid; the backlog charts are drawn by re-running the model.
+- **The AI assistant is a contract, not a promise.** Its prompt, read-only tools, an example
+  proposal and 13 evaluation cases are in `contracts/assistant/`; a deterministic verifier
+  (V1 to V7) must pass every case.
+- **Guardrails run in CI** at every commit: links, attribution text, the two-page limit, commit
+  message rules, branch names and fast-forward-only history.
 
 ## Running the checks
 
 ```bash
-make install   # jsonschema, PyYAML
-make test      # contracts, diagrams and verification suites
+make install   # jsonschema, PyYAML, markdown, Hypothesis
+make test      # contracts, diagrams (incl. charts) and verification (scenarios, properties) suites
 make check     # every guardrail: suites, diagram sync, links, attribution, commit messages; CI runs it
 make check-commits  # replay make check at every commit on the branch
 make pdf       # rebuild docs/design.pdf and docs/submission.pdf (needs Chrome or Chromium)
