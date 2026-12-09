@@ -48,6 +48,7 @@ production, by the checks in [`docs/operability.md`](../docs/operability.md):
 | 7. Edge-case review | 2026-12-09 | `docs/edge-case-review`, 12 commits from `8a41667`, ending with this record; fast-forward | Fencing of stale workers; fixed partition count; payload hash for reused ids; no retry past the idempotency window; tenant quarantine; erasure tombstone; runaway customer bounded by the tenant cap | Data inventory missing the payload hash and tombstone |
 | 8. Examiner audit | 2026-12-09 | `fix/republish-and-cohorts` (3), `fix/limits-and-consistency` (5); fast-forward | A CRM correction releases a parked customer; cohort resolution with second-person approval; ledger keyed on event id, revision and event day; Redis fallback of 90 / max_pods; drain time of the busiest tenant; explicit triage of backlog, throttling and invalid events (Q6); CRM obligations as A10 | Six confirmed defects, and contradictions in ADR-0001, AIMD wording and A8/A9; the audit's claim about the burst's duration was wrong (the brief says 2 minutes) |
 | 9. Extras | 2026-12-09 | `feat/assistant-artifacts` (2), `feat/generated-visuals` (3), `fix/breaker-probe-lease` (1), `test/property-based` (1); fast-forward | The assistant's prompt, tools, example and verifier are executable; state diagrams and model-drawn backlog charts, in the PDF; property-based tests with I5 and compliance checks C1, C2 | The property tests found a liveness bug: a crash while holding a half-open breaker's probe blocked the tenant. ADR-0004 makes the probe a 5 s lease |
+| 10. Full audit | 2026-12-09 | `fix/full-audit`, 12 commits from `d5edea2`, ending with this record and the PDFs | No stale branches (all 15 merged and kept); dead `Parked.since` now feeds the park-age metric; settings keys enforced or removed; the whole C123 story in the PDF; generator covers quarantine, cohorts and CRM corrections; mutation tests in the repo; I5 checked in production | 15 findings F1 to F15: an unread field, a confidence mismatch, an incomplete appendix, a branch and merge policy nothing enforced, `.sh` files unscanned, five stale descriptions, an untriggerable quarantine, cohort approval missing from the component view, a state diagram without the quarantine lift |
 
 **Merge method.** Stages 2 to 4 were merged with merge commits. From the first review onwards,
 `main` moves only by fast-forward, so each decision is one commit on `main`.
@@ -66,6 +67,7 @@ them on each pull request.
 | Quarantine threshold (20 customers, one reason, 60 s) | A starting value; tune it against production park rates so independent data errors never trip it |
 | Partition-count migration (ADR-0001) | Described, not simulated; rehearse it in staging before it is first needed |
 | Breaker probe lease (5 s, calls time out at 3 s) | Proven in the model; confirm the provider's real timeout before production, since the lease must outlive it |
+| Deferred lane in generated workloads | The property test reaches 92 % of the model but not the deferred lane, which needs hundreds of buffered events per tenant; `HotTenant` and `HotCustomer` cover it by scenario |
 | Paused-worker fencing | Modelled only as discarding responses from an older worker generation; the database claim is specified, not simulated |
 
 ## Branch log
@@ -87,3 +89,4 @@ them on each pull request.
 | `fix/breaker-probe-lease` | merged | record of stage 9 |
 | `test/property-based` | merged | record of stage 9 |
 | `chore/record-stages-8-9` | merged | this record and the rebuilt PDFs |
+| `fix/full-audit` | merged | record of stage 10 |
