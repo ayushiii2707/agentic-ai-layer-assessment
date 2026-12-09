@@ -38,7 +38,7 @@ flowchart LR
   subgraph OPS["Operator plane"]
     op["Operator"]
     ai["Remediation assistant<br/>read-only · proposes"]
-    api["Operator API · IAP · RBAC<br/>skip · fix · replay"]
+    api["Operator API · IAP · RBAC<br/>skip · fix · cohorts · replay<br/>four-eyes: cohorts, replays > 100"]
     otel["OpenTelemetry → Cloud Monitoring"]
   end
 

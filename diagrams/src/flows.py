@@ -109,7 +109,7 @@ POISON = Diagram(
         Msg("AI", "AI", "diagnose: CRM sends v2 parameters to template v3\npropose FIX · field appointmentTime · value from CRM (never invented)", "ops"),
         Msg("AI", "DB", "verifier (deterministic): recount cohort in SQL · fields = missing required", "ops"),
         Msg("DB", "AI", "PASSED · cohort 212", "reply"),
-        Msg("AI", "OP", "proposal: FIX · cohort 212 · confidence 0.9 · verified · no write access", "ops"),
+        Msg("AI", "OP", "proposal: FIX · cohort 212 · confidence 0.86 · verified · no write access", "ops"),
         Msg("OP", "OP", "review · approve (second approver for a cohort)", "ops"),
         Msg("OP", "DB", "Operator API fix(C123): E2 rev 1 validated · one transaction:\nC123 PARKED → DEFERRED (count 2) · outbox release rows · audit", "ops"),
         Msg("DB", "K", "Debezium CDC: [E2 rev 1, E3] → deferred.v1 in sequence order", "park"),

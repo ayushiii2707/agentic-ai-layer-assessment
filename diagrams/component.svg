@@ -180,8 +180,8 @@
   <text x="256" y="926" class="s">no write access · cohort grouping</text>
   <rect x="530" y="850" width="300" height="96" rx="8" class="opsbox"/>
   <text x="544" y="874" class="h">Operator API · IAP · RBAC</text>
-  <text x="544" y="894" class="s">skip · fix (each releases) · replay</text>
-  <text x="544" y="910" class="s">dry run by default · four-eyes &gt; 100</text>
+  <text x="544" y="894" class="s">skip · fix · cohorts (each releases) · replay</text>
+  <text x="544" y="910" class="s">dry run · four-eyes: cohorts, replays &gt; 100</text>
   <text x="544" y="926" class="s">append-only audit log</text>
   <rect x="842" y="850" width="248" height="96" rx="8" class="box"/>
   <text x="856" y="874" class="h">OpenTelemetry</text>
