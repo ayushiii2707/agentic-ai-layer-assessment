@@ -14,10 +14,20 @@ cover an HTTP side effect.
 
 ### Layer 1: event-id ledger (dedup)
 
-`delivery_ledger(event_id PK, tenant_id, customer_id, sequence, revision, status, attempts,
-provider_message_id, updated_at)` on Cloud SQL for PostgreSQL, partitioned by day. Partitions are
-dropped after **8 days**, which is longer than the 7-day retention (A8). Rows that are not yet
-terminal (`HELD`, `DEFERRED`, `SENDING`) are carried forward, never dropped.
+`delivery_ledger(event_id, revision, event_day, tenant_id, customer_id, sequence, status,
+attempts, payload_sha256, ambiguous_since, provider_message_id, updated_at)` on Cloud SQL for
+PostgreSQL, with **primary key `(event_id, revision, event_day)`**.
+
+- The key includes `revision` because a correction is a new delivery with its own status and
+  terminal result (ADR-0002); keying on `event_id` alone would overwrite the original's history.
+- The table is partitioned by `event_day`, and PostgreSQL requires the partition column in the
+  key. `event_day` is the UTC date of the envelope's own `time`, which never changes between
+  redeliveries, so every copy of an event lands in the same partition and the key is still unique
+  per `(event_id, revision)`. Partitioning by arrival time instead would let a redelivery after
+  midnight create a second row and slip past dedup.
+- Partitions are dropped after **8 days**, which is longer than the 7-day retention (A8). Before a
+  partition is dropped, its rows that are not yet terminal (`HELD`, `DEFERRED`, `SENDING`) are
+  copied into the default partition, so they are never lost.
 
 The state machine:
 
