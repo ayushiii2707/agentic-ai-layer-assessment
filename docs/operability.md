@@ -87,6 +87,23 @@ Cause-based alerts, each with a runbook below:
 | Runaway customer | one customer above 10 events/s for 5 minutes (ADR-0004) | Ticket to the CRM team: likely an event loop |
 | Tenant over quota | tenant ingress above 70 % of its quota for 15 minutes (A1) | Ticket to the tenant's owner |
 
+## Backlog, throttling or invalid events?
+
+The brief asks for observability that tells these three apart. Each has one signal that only it
+moves, so the first dashboard row answers the question without reading logs:
+
+| | Backlog | Provider throttling | Invalid events |
+|-|---------|---------------------|----------------|
+| **Defining signal** | `adapter_lag_seconds` rising while limiter grants run at the tenant's full 90 req/s | `adapter_limiter_wait_seconds` and `429` / `5xx` rising, or breaker not `CLOSED`, while grants fall below 90 req/s | `adapter_results_total{status="REJECTED",category="VALIDATION"}` and `adapter_parked_customers{reason}` rising |
+| **Lag** | rises | rises | flat: parked customers' events leave the lag as `HELD` |
+| **Provider calls** | at the limit, all `2xx` | below the limit; `429` or `5xx` present | normal for everyone else |
+| **Scope** | one tenant (over quota) or all (burst) | one tenant or all (outage) | one customer, a cohort, or a quarantined tenant |
+| **Ends by itself?** | yes, at the drain time in the capacity model | yes, when the provider recovers | no: needs a correction, a fix or a skip |
+| **Where it waits** | Kafka | Kafka | hold lists, bounded |
+
+The cases compose: an outage *causes* a backlog. The grant rate separates them: a backlog alone
+sends at the full limit; throttling cannot.
+
 ## Diagnosis
 
 | Symptom | Most likely cause | Confirm with | Do |

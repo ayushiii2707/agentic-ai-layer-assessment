@@ -81,7 +81,9 @@ dedup, consent and limiter, at most 20 % of a tenant's tokens. `RESUME` never re
 `FORCE_RESEND` bumps the revision and needs a second approver.
 
 **Operations are judged by invariants and SLOs** ([operability](operability.md)). Order,
-no-duplicate, limit and nothing-unaccounted checkers page on any violation. Freshness SLOs use
+no-duplicate, limit and nothing-unaccounted checkers page on any violation. Backlog, throttling
+and invalid events each move one signal the others do not: lag at full grant rate, grants below
+the limit with `429`/`5xx`, and `REJECTED` validation results with flat lag. Freshness SLOs use
 multi-window burn-rate alerts, and a trace follows each event from the CRM to the provider.
 
 **The remediation assistant shortens recovery without holding power.** It triages parks by cohort
