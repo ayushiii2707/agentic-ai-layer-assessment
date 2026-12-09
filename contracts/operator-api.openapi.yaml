@@ -407,9 +407,10 @@ components:
         that need values and where those values must come from. Cohort size and verification are
         computed by deterministic code, not by the model.
       type: object
-      required: [proposalId, diagnosis, proposedAction, confidence, evidence, cohortSize, verification, model]
+      required: [proposalId, cohortId, diagnosis, proposedAction, confidence, evidence, cohortSize, verification, model]
       properties:
         proposalId: { type: string }
+        cohortId: { type: string, maxLength: 64, description: The cohort the proposal resolves; accepting it files a cohort resolution. }
         diagnosis: { type: string, maxLength: 1000 }
         cohortSize: { type: integer, minimum: 1, description: Counted by a SQL query over parked customers with the same reason and fields. }
         proposedAction: { type: string, enum: [SKIP, FIX, WAIT_FOR_UPSTREAM, ESCALATE_TO_CRM_TEAM] }

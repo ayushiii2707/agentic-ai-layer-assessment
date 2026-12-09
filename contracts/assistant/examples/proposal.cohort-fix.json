@@ -1,0 +1,28 @@
+{
+  "proposalId": "prop_2026-12-09_t042_0007",
+  "cohortId": "coh_t042_tpm_appointmentTime_v3",
+  "diagnosis": "Template tmpl_appt_reminder version 3 made appointmentTime required on 2026-12-08. The CRM still publishes the version 2 parameter set, so every reminder since then fails with TEMPLATE_PARAM_MISSING. The value differs per customer, so only the CRM can supply it.",
+  "cohortSize": 212,
+  "proposedAction": "FIX",
+  "fix": {
+    "fields": [
+      "appointmentTime"
+    ],
+    "valueSource": "CRM_REPUBLISH"
+  },
+  "confidence": 0.86,
+  "evidence": [
+    "get_dlq_summary: 212 customers, reason TEMPLATE_PARAM_MISSING, fields [appointmentTime]",
+    "get_template: tmpl_appt_reminder v3 requires appointmentTime; no default",
+    "get_schema_changes: v3 approved 2026-12-08T16:02:00Z",
+    "list_recent_results: 20 of 20 REJECTED since then"
+  ],
+  "verification": {
+    "status": "PASSED",
+    "detail": "cohort recount 212; fields equal the missing required set; no values present"
+  },
+  "model": {
+    "modelId": "llm-gateway/default",
+    "promptVersion": "remediation-v1"
+  }
+}

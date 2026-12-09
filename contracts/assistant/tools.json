@@ -1,0 +1,235 @@
+{
+  "$comment": "Read-only tools the remediation assistant may call (ADR-0006). Every tool is scoped to one tenant by the gateway, not by the model's arguments, and returns names and counts, never parameter values or contact points.",
+  "tools": [
+    {
+      "name": "get_dlq_summary",
+      "description": "Redacted summary of one cohort of parked customers: reason code, field names, template, counts.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cohortId"
+        ],
+        "properties": {
+          "cohortId": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cohortId",
+          "reasonCode",
+          "fields",
+          "templateId",
+          "templateVersion",
+          "customers",
+          "firstParkedAt"
+        ],
+        "properties": {
+          "cohortId": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{2,63}$"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "maxItems": 30
+          },
+          "templateId": {
+            "type": "string"
+          },
+          "templateVersion": {
+            "type": "integer"
+          },
+          "customers": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "firstParkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_template",
+      "description": "Template registry entry: required parameter names, allowed channels, defaults that exist, approval status.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "version"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId",
+          "version",
+          "requiredParameters",
+          "channels",
+          "parametersWithDefault",
+          "status"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "requiredParameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "SMS",
+                "WHATSAPP",
+                "EMAIL"
+              ]
+            }
+          },
+          "parametersWithDefault": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "APPROVED",
+              "PENDING",
+              "WITHDRAWN"
+            ]
+          },
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "name": "list_recent_results",
+      "description": "The last 20 results for the tenant and template: status and reason code per event, no content.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "templateId"
+        ],
+        "properties": {
+          "templateId": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 20
+          }
+        }
+      },
+      "output_schema": {
+        "type": "array",
+        "maxItems": 20,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "templateVersion",
+            "time"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "reasonCode": {
+              "type": "string"
+            },
+            "templateVersion": {
+              "type": "integer"
+            },
+            "time": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "get_schema_changes",
+      "description": "Schema- and template-registry changes for the tenant since a time: what changed, never data.",
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "since"
+        ],
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "array",
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "subject",
+            "change",
+            "time"
+          ],
+          "properties": {
+            "subject": {
+              "type": "string"
+            },
+            "change": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "time": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
