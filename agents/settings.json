@@ -41,14 +41,5 @@
     "contracts",
     "diagrams",
     "verification"
-  ],
-  "requiredChecks": [
-    "contracts",
-    "diagrams",
-    "verification",
-    "diagram-sync",
-    "links",
-    "attribution",
-    "commit-messages"
   ]
 }

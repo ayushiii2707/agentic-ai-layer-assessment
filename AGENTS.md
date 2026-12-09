@@ -57,11 +57,13 @@ run by [`scripts/check_repo.py`](scripts/check_repo.py)):
 - every relative link in the Markdown resolves;
 - no tool-attribution text, in files or in commit messages;
 - in a pull request, every commit subject follows the conventional format and every commit beyond
-  a typo fix has a body that explains why.
+  a typo fix has a body that explains why;
+- the branch name has one of the allowed prefixes, and the branch holds no merge commits, so it
+  can reach `main` by fast-forward.
 
 **Kept by people:**
 
-- `main` only moves by fast-forward from a reviewed branch; nothing is committed to it directly.
+- `main` only moves from a reviewed branch; nothing is committed to it directly.
 - One decision per commit. If a file carries two decisions, it is staged in two exact versions.
 - Numbers come from `verification/capacity.py`, never typed by hand.
 - A contract change updates its examples and tests in the same commit.

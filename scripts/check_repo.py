@@ -1,7 +1,8 @@
 """Repository guardrails from agents/settings.json (AGENTS.md, section 3).
 
     python3 scripts/check_repo.py                    links, attribution text, design page count
-    python3 scripts/check_repo.py --range A..B       ...and the commit messages in A..B
+    python3 scripts/check_repo.py --range A..B       ...and the commit messages in A..B, the branch
+                                                     name's prefix, and no merge commits in A..B
 
 Exits non-zero and lists every violation. Suites and diagram sync run separately (`make check`).
 """
@@ -10,6 +11,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import subprocess
 import sys
@@ -17,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = json.loads((ROOT / "agents" / "settings.json").read_text())
-TEXT_SUFFIXES = {".md", ".py", ".json", ".yaml", ".yml", ".mmd", ".svg", ".txt", ".toml", ".cfg", ""}
+TEXT_SUFFIXES = {".md", ".py", ".sh", ".json", ".yaml", ".yml", ".mmd", ".svg", ".txt", ".toml", ".cfg", ""}
 LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
@@ -88,6 +90,26 @@ def check_commits(rev_range: str, errors: list[str]) -> None:
             errors.append(f"{sha}: attribution text in the commit message")
 
 
+def current_branch() -> str | None:
+    """The branch under check: the pull request's head in CI, else the checked-out branch."""
+    head = os.environ.get("GITHUB_HEAD_REF")
+    if head:
+        return head
+    out = subprocess.run(["git", "symbolic-ref", "--short", "-q", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    return out.stdout.strip() or None          # detached, e.g. while check_commits.sh replays a branch
+
+
+def check_branch(rev_range: str, errors: list[str]) -> None:
+    branch = current_branch()
+    if branch and branch not in SETTINGS["protectedBranches"]:
+        if not branch.startswith(tuple(SETTINGS["branchPrefixes"])):
+            errors.append(f"branch {branch!r} has none of the prefixes {SETTINGS['branchPrefixes']}")
+    if SETTINGS["mergeStrategy"] == "fast-forward":
+        merges = git("log", "--merges", "--format=%h %s", rev_range).splitlines()
+        errors += [f"{m.split()[0]}: merge commit; {branch or 'this branch'} must reach main by fast-forward"
+                   for m in merges]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--range", help="commit range whose messages to check, e.g. origin/main..HEAD")
@@ -98,6 +120,7 @@ def main() -> int:
     check_design_pages(errors)
     if args.range:
         check_commits(args.range, errors)
+        check_branch(args.range, errors)
     for e in errors:
         print("FAIL", e)
     print("repository checks: " + ("passed" if not errors else f"{len(errors)} problem(s)"))
