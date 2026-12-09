@@ -1,0 +1,26 @@
+---
+title: Remediation assistant: one cohort
+---
+stateDiagram-v2
+    direction LR
+    state "TRIGGERED (REJECTED / FAILED result)" as TRIGGER
+    state "GATHERING (≤ 6 read-only tool calls)" as GATHER
+    state "REASONING (1 gateway call)" as REASON
+    state "VERIFYING (V1–V7, no model)" as VERIFY
+    state "DISCARDED (logged, never shown)" as DISCARDED
+    state "ADVICE ONLY (confidence < 0.7)" as ADVICE
+    state "PENDING APPROVAL (operator files it)" as PENDING
+    state "EXECUTED (cohort API, audited)" as EXECUTED
+    state "DECLINED (edited or rejected)" as DECLINED
+    TRIGGER --> GATHER : cohort opened
+    GATHER --> REASON : evidence
+    REASON --> VERIFY : proposal JSON
+    VERIFY --> DISCARDED : any check fails
+    VERIFY --> ADVICE : passes, unsure
+    VERIFY --> PENDING : passes
+    PENDING --> EXECUTED : second person approves
+    PENDING --> DECLINED : declined
+    DISCARDED --> [*]
+    ADVICE --> [*]
+    EXECUTED --> [*]
+    DECLINED --> [*]

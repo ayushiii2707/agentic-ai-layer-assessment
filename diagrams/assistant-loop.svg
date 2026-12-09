@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 520" width="980" height="520" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title>Remediation assistant: one cohort</title>
+<defs>
+<marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fd8"/></marker>
+<marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a4c"/></marker>
+<marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c43c3c"/></marker>
+<marker id="a-park" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9822b"/></marker>
+<marker id="a-end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a8190"/></marker>
+<marker id="a-ops" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c4ddb"/></marker>
+</defs>
+<rect width="980" height="520" fill="#ffffff"/>
+<text x="24" y="34" font-size="20" font-weight="700" fill="#14171f">Remediation assistant: one cohort</text>
+<text x="24" y="56" font-size="12.5" fill="#5b6270">ADR-0006 · read-only tools · deterministic verifier · a second person approves · kill switch reverts to the manual console</text>
+<line x1="170.0" y1="150.0" x2="270.0" y2="150.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="420.0" y1="150.0" x2="520.0" y2="150.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="670.0" y1="150.0" x2="795.0" y2="150.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="870.0" y1="172.0" x2="870.0" y2="308.0" stroke="#c43c3c" stroke-width="1.6" marker-end="url(#a-bad)"/>
+<line x1="839.4" y1="172.0" x2="650.6" y2="308.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="810.1" y1="172.0" x2="439.9" y2="308.0" stroke="#7c4ddb" stroke-width="1.6" marker-end="url(#a-ops)"/>
+<line x1="305.0" y1="330.0" x2="170.0" y2="330.0" stroke="#1f8a4c" stroke-width="1.6" marker-end="url(#a-ok)"/>
+<line x1="380.0" y1="352.0" x2="380.0" y2="448.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<rect x="20.0" y="128.0" width="150" height="44" rx="9" fill="#eef4ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="95" y="148" text-anchor="middle" font-size="13.5" font-weight="700" fill="#13306b">TRIGGERED</text>
+<text x="95" y="163" text-anchor="middle" font-size="10.5" fill="#13306b">REJECTED / FAILED result</text>
+<rect x="270.0" y="128.0" width="150" height="44" rx="9" fill="#eef4ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="345" y="148" text-anchor="middle" font-size="13.5" font-weight="700" fill="#13306b">GATHERING</text>
+<text x="345" y="163" text-anchor="middle" font-size="10.5" fill="#13306b">≤ 6 read-only tool calls</text>
+<rect x="520.0" y="128.0" width="150" height="44" rx="9" fill="#eef4ff" stroke="#3b6fd8" stroke-width="1.4"/>
+<text x="595" y="148" text-anchor="middle" font-size="13.5" font-weight="700" fill="#13306b">REASONING</text>
+<text x="595" y="163" text-anchor="middle" font-size="10.5" fill="#13306b">1 gateway call</text>
+<rect x="795.0" y="128.0" width="150" height="44" rx="9" fill="#f3ecff" stroke="#7c4ddb" stroke-width="1.4"/>
+<text x="870" y="148" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3b1d7a">VERIFYING</text>
+<text x="870" y="163" text-anchor="middle" font-size="10.5" fill="#3b1d7a">V1–V7, no model</text>
+<rect x="795.0" y="308.0" width="150" height="44" rx="9" fill="#f1f2f4" stroke="#7a8190" stroke-width="2.6"/>
+<text x="870" y="328" text-anchor="middle" font-size="13.5" font-weight="700" fill="#30343c">DISCARDED</text>
+<text x="870" y="343" text-anchor="middle" font-size="10.5" fill="#30343c">logged, never shown</text>
+<rect x="545.0" y="308.0" width="150" height="44" rx="9" fill="#f1f2f4" stroke="#7a8190" stroke-width="2.6"/>
+<text x="620" y="328" text-anchor="middle" font-size="13.5" font-weight="700" fill="#30343c">ADVICE ONLY</text>
+<text x="620" y="343" text-anchor="middle" font-size="10.5" fill="#30343c">confidence &lt; 0.7</text>
+<rect x="305.0" y="308.0" width="150" height="44" rx="9" fill="#fff3e3" stroke="#d9822b" stroke-width="1.4"/>
+<text x="380" y="328" text-anchor="middle" font-size="13.5" font-weight="700" fill="#6b3a07">PENDING APPROVAL</text>
+<text x="380" y="343" text-anchor="middle" font-size="10.5" fill="#6b3a07">operator files it</text>
+<rect x="20.0" y="308.0" width="150" height="44" rx="9" fill="#e8f6ee" stroke="#1f8a4c" stroke-width="2.6"/>
+<text x="95" y="328" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0e4a28">EXECUTED</text>
+<text x="95" y="343" text-anchor="middle" font-size="10.5" fill="#0e4a28">cohort API, audited</text>
+<rect x="305.0" y="448.0" width="150" height="44" rx="9" fill="#f1f2f4" stroke="#7a8190" stroke-width="2.6"/>
+<text x="380" y="468" text-anchor="middle" font-size="13.5" font-weight="700" fill="#30343c">DECLINED</text>
+<text x="380" y="483" text-anchor="middle" font-size="10.5" fill="#30343c">edited or rejected</text>
+<rect x="175.3" y="127.0" width="89.3" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="220.0" y="139.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">cohort opened</text>
+<rect x="440.6" y="127.0" width="58.8" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="470.0" y="139.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">evidence</text>
+<rect x="687.9" y="127.0" width="89.3" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="732.5" y="139.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">proposal JSON</text>
+<rect x="819.2" y="231.0" width="101.5" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="870.0" y="243.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">any check fails</text>
+<rect x="697.3" y="231.0" width="95.4" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="745.0" y="243.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">passes, unsure</text>
+<rect x="657.2" y="210.6" width="46.6" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="680.5" y="222.6" text-anchor="middle" font-size="10.5" fill="#2b2f38">passes</text>
+<rect x="165.4" y="307.0" width="144.2" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="237.5" y="319.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">second person approves</text>
+<rect x="350.6" y="391.0" width="58.8" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="380.0" y="403.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">declined</text>
+</svg>

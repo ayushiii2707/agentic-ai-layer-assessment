@@ -44,6 +44,24 @@ class Diagrams(unittest.TestCase):
             with self.subTest(term=must):
                 self.assertIn(must, text)
 
+    def test_delivery_states_cover_every_result_status(self):
+        import json
+        schema = json.loads((HERE.parent / "contracts" / "schemas" / "delivery-result.v1.schema.json").read_text())
+        statuses = re.findall(r'"enum": \[("ACCEPTED".*?)\]', json.dumps(schema))[0]
+        mmd = (HERE / "delivery-states.mmd").read_text()
+        for status in re.findall(r'"([A-Z]+)"', statuses):
+            with self.subTest(status=status):
+                self.assertIn(f'"{status}', mmd)
+
+    def test_state_diagrams_cover_the_documented_states(self):
+        must = {"customer-states": ("PARKED", "DEFERRED", "ERASED", "QUARANTINED", "count reaches 0"),
+                "assistant-loop": ("VERIFYING", "V1–V7", "second person approves", "DISCARDED")}
+        for name, terms in must.items():
+            text = (HERE / f"{name}.mmd").read_text()
+            for term in terms:
+                with self.subTest(diagram=name, term=term):
+                    self.assertIn(term, text)
+
     def test_required_submission_diagrams_exist(self):
         for name in ("component", "normal-flow", "poison-message"):
             for ext in ("svg", "mmd"):

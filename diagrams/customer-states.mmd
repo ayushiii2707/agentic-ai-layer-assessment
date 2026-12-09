@@ -1,0 +1,20 @@
+---
+title: Customer and tenant state
+---
+stateDiagram-v2
+    direction LR
+    state "ACTIVE" as ACTIVE
+    state "PARKED (hold list ≤ 1,000)" as PARKED
+    state "DEFERRED (count of lane events)" as CDEFERRED
+    state "ERASED (tombstone, 8 days)" as ERASED
+    state "TENANT ACTIVE" as TACTIVE
+    state "QUARANTINED (tenant hold ≤ 10,000)" as QUARANTINED
+    ACTIVE --> PARKED : deterministic failure
+    PARKED --> PARKED : invalid correction: new blocking revision
+    PARKED --> CDEFERRED : fix · CRM correction · skip
+    ACTIVE --> CDEFERRED : tenant over 400 buffered
+    CDEFERRED --> ACTIVE : count reaches 0
+    PARKED --> ERASED : erasure
+    CDEFERRED --> ERASED : erasure
+    TACTIVE --> QUARANTINED : 20 customers, one reason, 60 s
+    ERASED --> [*]

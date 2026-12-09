@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import states
 from seqdiag import Diagram, Group, Msg, Note, Participant, to_mermaid, to_svg
 
 OUT = Path(__file__).resolve().parents[1]
@@ -133,6 +134,7 @@ def render_all() -> dict[str, str]:
     for name, d in DIAGRAMS.items():
         files[f"{name}.mmd"] = to_mermaid(d)
         files[f"{name}.svg"] = to_svg(d)
+    files.update(states.render_all())          # state diagrams share the same --check
     return files
 
 

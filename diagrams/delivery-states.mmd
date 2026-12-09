@@ -1,0 +1,34 @@
+---
+title: Delivery states of one (eventId, revision)
+---
+stateDiagram-v2
+    direction LR
+    state "RECEIVED" as RECEIVED
+    state "SENDING (persisted before the call)" as SENDING
+    state "HELD (behind customer or tenant)" as HELD
+    state "DEFERRED (on the deferred lane)" as DEFERRED
+    state "ACCEPTED" as ACCEPTED
+    state "REJECTED (customer parks)" as REJECTED
+    state "FAILED (customer parks)" as FAILED
+    state "SUPPRESSED (consent · erasure)" as SUPPRESSED
+    state "EXPIRED" as EXPIRED
+    state "SKIPPED (stale · operator skip)" as SKIPPED
+    RECEIVED --> SENDING : valid · consent · token
+    SENDING --> SENDING : 429 / 5xx / timeout: back off, same key
+    SENDING --> ACCEPTED : 2xx
+    SENDING --> REJECTED : 400 / 422
+    SENDING --> FAILED : attempts exhausted · OUTCOME_UNKNOWN
+    RECEIVED --> REJECTED : validation fails
+    RECEIVED --> SUPPRESSED : consent denied · erased
+    RECEIVED --> HELD : parked · quarantined
+    RECEIVED --> DEFERRED : redirect: tenant over 400
+    HELD --> DEFERRED : released in one transaction
+    HELD --> SKIPPED : skip + discardHeld
+    DEFERRED --> RECEIVED : consumed from the lane
+    RECEIVED --> EXPIRED : expiresAt passed while waiting
+    ACCEPTED --> [*]
+    REJECTED --> [*]
+    FAILED --> [*]
+    SUPPRESSED --> [*]
+    EXPIRED --> [*]
+    SKIPPED --> [*]

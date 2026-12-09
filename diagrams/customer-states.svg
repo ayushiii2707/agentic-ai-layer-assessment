@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 560" width="980" height="560" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<title>Customer and tenant state</title>
+<defs>
+<marker id="a-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b6fd8"/></marker>
+<marker id="a-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f8a4c"/></marker>
+<marker id="a-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#c43c3c"/></marker>
+<marker id="a-park" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d9822b"/></marker>
+<marker id="a-end" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7a8190"/></marker>
+<marker id="a-ops" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7c4ddb"/></marker>
+</defs>
+<rect width="980" height="560" fill="#ffffff"/>
+<text x="24" y="34" font-size="20" font-weight="700" fill="#14171f">Customer and tenant state</text>
+<text x="24" y="56" font-size="12.5" fill="#5b6270">ADR-0002 / 0004 / 0005 · one row each, written only by version-checked transactions</text>
+<rect x="12" y="74" width="956" height="286" rx="10" fill="none" stroke="#c9ced8" stroke-dasharray="5 4"/>
+<text x="24" y="92" font-size="11" font-weight="700" letter-spacing="0.06em" fill="#6b7280">CUSTOMER_STATE</text>
+<rect x="12" y="400" width="956" height="145" rx="10" fill="none" stroke="#c9ced8" stroke-dasharray="5 4"/>
+<text x="24" y="418" font-size="11" font-weight="700" letter-spacing="0.06em" fill="#6b7280">TENANT_STATE</text>
+<line x1="215.0" y1="185.4" x2="425.0" y2="144.6" stroke="#c43c3c" stroke-width="1.6" marker-end="url(#a-bad)"/>
+<path d="M545.0,108.0 C555.0,62.0 605.0,62.0 575.0,110.0" fill="none" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="500.0" y1="152.0" x2="500.0" y2="278.0" stroke="#d9822b" stroke-width="1.6" marker-end="url(#a-park)"/>
+<line x1="213.1" y1="227.6" x2="423.1" y2="285.9" stroke="#d9822b" stroke-width="1.6" marker-end="url(#a-park)"/>
+<line x1="426.9" y1="272.4" x2="216.9" y2="214.1" stroke="#1f8a4c" stroke-width="1.6" marker-end="url(#a-ok)"/>
+<line x1="575.0" y1="145.4" x2="765.0" y2="184.6" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="574.8" y1="278.0" x2="765.2" y2="222.0" stroke="#3b6fd8" stroke-width="1.6" marker-end="url(#a-flow)"/>
+<line x1="215.0" y1="480.0" x2="485.0" y2="480.0" stroke="#c43c3c" stroke-width="1.6" marker-end="url(#a-bad)"/>
+<rect x="65.0" y="178.0" width="150" height="44" rx="9" fill="#e8f6ee" stroke="#1f8a4c" stroke-width="1.4"/>
+<text x="140" y="205" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0e4a28">ACTIVE</text>
+<rect x="425.0" y="108.0" width="150" height="44" rx="9" fill="#fdecec" stroke="#c43c3c" stroke-width="1.4"/>
+<text x="500" y="128" text-anchor="middle" font-size="13.5" font-weight="700" fill="#6b1414">PARKED</text>
+<text x="500" y="143" text-anchor="middle" font-size="10.5" fill="#6b1414">hold list ≤ 1,000</text>
+<rect x="425.0" y="278.0" width="150" height="44" rx="9" fill="#fff3e3" stroke="#d9822b" stroke-width="1.4"/>
+<text x="500" y="298" text-anchor="middle" font-size="13.5" font-weight="700" fill="#6b3a07">DEFERRED</text>
+<text x="500" y="313" text-anchor="middle" font-size="10.5" fill="#6b3a07">count of lane events</text>
+<rect x="765.0" y="178.0" width="150" height="44" rx="9" fill="#f1f2f4" stroke="#7a8190" stroke-width="2.6"/>
+<text x="840" y="198" text-anchor="middle" font-size="13.5" font-weight="700" fill="#30343c">ERASED</text>
+<text x="840" y="213" text-anchor="middle" font-size="10.5" fill="#30343c">tombstone, 8 days</text>
+<rect x="65.0" y="458.0" width="150" height="44" rx="9" fill="#e8f6ee" stroke="#1f8a4c" stroke-width="1.4"/>
+<text x="140" y="485" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0e4a28">TENANT ACTIVE</text>
+<rect x="485.0" y="458.0" width="150" height="44" rx="9" fill="#fdecec" stroke="#c43c3c" stroke-width="1.4"/>
+<text x="560" y="478" text-anchor="middle" font-size="13.5" font-weight="700" fill="#6b1414">QUARANTINED</text>
+<text x="560" y="493" text-anchor="middle" font-size="10.5" fill="#6b1414">tenant hold ≤ 10,000</text>
+<rect x="240.4" y="158.0" width="138.1" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="309.5" y="170.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">deterministic failure</text>
+<rect x="602.0" y="77.0" width="260.1" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="732.0" y="89.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">invalid correction: new blocking revision</text>
+<rect x="412.6" y="206.0" width="174.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="500.0" y="218.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">fix · CRM correction · skip</text>
+<rect x="197.9" y="248.1" width="156.4" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="276.1" y="260.1" text-anchor="middle" font-size="10.5" fill="#2b2f38">tenant over 400 buffered</text>
+<rect x="313.1" y="233.9" width="101.5" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="363.9" y="245.9" text-anchor="middle" font-size="10.5" fill="#2b2f38">count reaches 0</text>
+<rect x="643.6" y="156.0" width="52.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="670.0" y="168.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">erasure</text>
+<rect x="643.6" y="241.0" width="52.7" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="670.0" y="253.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">erasure</text>
+<rect x="253.5" y="471.0" width="193.0" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="350.0" y="483.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">20 customers, one reason, 60 s</text>
+</svg>
