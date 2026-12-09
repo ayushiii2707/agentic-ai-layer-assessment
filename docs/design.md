@@ -72,6 +72,7 @@ extra pods would add rebalances, not throughput. More tenants, not more pods, ra
 | Poison event | Customer parked; later events held | Others unaffected; holds capped |
 | Whole tenant fails (template withdrawn) | After 20 customers with one reason in 60 s, the tenant is quarantined, not every customer | 10,000 held for the tenant; others unaffected |
 | Redis down | Pods fall back to `90 / max_pods` each | Slower, never over the limit |
+| Pod dies holding the breaker's probe | The probe is a 5 s lease, longer than the 3 s call timeout | Lapses; the next pod probes |
 | Result relay down | Outbox grows; at 250,000 rows fetching pauses | Bounded; resumes on recovery |
 | Consent revoked while queued | Live cache checked before every send | `SUPPRESSED`, never sent |
 | Customer erased while queued | Tombstone outlives every broker copy | `SUPPRESSED` `CUSTOMER_ERASED`, never sent |
@@ -81,7 +82,8 @@ dedup, consent and limiter, at most 20 % of a tenant's tokens. `RESUME` never re
 `FORCE_RESEND` bumps the revision and needs a second approver.
 
 **Operations are judged by invariants and SLOs** ([operability](operability.md)). Order,
-no-duplicate, limit and nothing-unaccounted checkers page on any violation. Backlog, throttling
+nothing-overtakes-a-failure, no-duplicate, limit and nothing-unaccounted checkers page on any
+violation. Backlog, throttling
 and invalid events each move one signal the others do not: lag at full grant rate, grants below
 the limit with `429`/`5xx`, and `REJECTED` validation results with flat lag. Freshness SLOs use
 multi-window burn-rate alerts, and a trace follows each event from the CRM to the provider.
@@ -91,6 +93,9 @@ using read-only tools that never see parameter values. A deterministic verifier 
 proposal before a human approves it through the audited operator API.
 
 **Evidence.** A reference model in [`verification/`](../verification/README.md) runs the
-mandatory scenario, the burst, an outage, a crash mid-call, a hot tenant and customer, a stopped relay, lost responses, a tenant-wide fault and an erasure. It
-asserts per-customer order, no duplicates, the 100 req/s limit and one terminal result per event.
-Every figure above is computed in [`capacity.md`](capacity.md), and a test keeps the two in step.
+mandatory scenario, the burst, an outage, a crash mid-call, a hot tenant and customer, a stopped
+relay, lost responses, a tenant-wide fault and an erasure. It asserts per-customer order, no
+duplicates, the 100 req/s limit, one terminal result per event and that nothing overtakes a
+failure. Property-based tests generate 300 further workloads with faults on every run; they found
+the lost-probe case above, and removing any one safety rule from the model makes them fail. Every
+figure above is computed in [`capacity.md`](capacity.md), and a test keeps the two in step.
