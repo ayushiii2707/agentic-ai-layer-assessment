@@ -105,8 +105,8 @@ Each runbook starts from its alert, and every action goes through the operator A
 authorised by role and audited.
 
 1. **Provider outage.** Confirm breakers are open and probing. Do not replay or restart anything:
-   the backlog is in Kafka and drains on its own (37.5 minutes after a 30-minute outage, per the
-   [capacity model](capacity.md)). Watch `EXPIRED` by purpose; if transactional messages are
+   the backlog is in Kafka and drains on its own: 37.5 minutes on average after a 30-minute
+   outage, up to 105 minutes for a tenant at its 70/s ceiling ([capacity model](capacity.md)). Watch `EXPIRED` by purpose; if transactional messages are
    expiring, raise it with the provider and consider shorter `expiresAt` upstream.
 2. **Parked spike.** Open the cohort in the console. If the assistant's proposal passed
    verification, review the diagnosis and approve; a cohort needs a second approver. If the cause

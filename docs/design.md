@@ -65,7 +65,7 @@ extra pods would add rebalances, not throughput. More tenants, not more pods, ra
 
 | Failure | What happens | Bound |
 |---------|--------------|-------|
-| Provider down 30 min | Breakers open; attempts are not consumed; 1.8 M events wait in Kafka | Drains in 37.5 min; nothing is dead-lettered; late messages end `EXPIRED` |
+| Provider down 30 min | Breakers open; attempts are not consumed; 1.8 M events wait in Kafka | Drains in 37.5 min on average, 105 min for a tenant at its 70/s ceiling; nothing is dead-lettered; late messages end `EXPIRED` |
 | Pod crash mid-call | Partition reassigned; the `SENDING` row is re-sent with the same key | No duplicate message |
 | Paused pod wakes after losing its partition | Its claim and its ledger writes are compare-and-sets that the new owner has already moved past | Cannot send the next event or overwrite a result |
 | Call unanswered, then a long outage | Not retried once over 20 h old, inside the provider's 24 h key window | `FAILED` `OUTCOME_UNKNOWN`; an operator decides, no blind duplicate |

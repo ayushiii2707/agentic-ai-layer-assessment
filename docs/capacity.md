@@ -41,15 +41,18 @@ peak lag above 100,000 and a drain at 1,800 req/s.
 |--------|-------|------------|
 | Events published during the outage | **1,800,000 events** | 1,000/s × 1,800 s |
 | Their size | **2.7 GB** | × 1.5 KB |
-| Time to drain after recovery | **37.5 min** | 1,800,000 ÷ 800/s spare |
-| Worst wait, outage start to delivery | **67.5 min** | 30 + 37.5 |
+| Time to drain after recovery, average tenant | **37.5 min** | 1,800,000 ÷ 800/s spare |
+| Wait for the average tenant, outage start to delivery | **67.5 min** | 30 + 37.5 |
+| Backlog of a tenant at its 70/s ceiling (A1) | **126,000 events** | 70/s × 1,800 s |
+| Its drain | **105 min** | 126,000 ÷ (90 − 70)/s: each tenant drains only through its own limiter |
+| Its worst wait, outage start to delivery | **135 min** | 30 + 105: the worst wait in the system |
 | 7-day retention ÷ outage window | **336 ×** | 7 days ÷ 30 minutes |
 
 Consequences the design acts on:
 
 - **Nothing is dead-lettered by an outage.** Breakers open, attempts are not consumed, and the
   backlog stays in Kafka (ADR-0004). The verification `Outage` scenario shows no `FAILED` event.
-- **A message can be up to 67.5 minutes late**, so `expiresAt` matters. A one-time passcode with a
+- **A message can be up to 135 minutes late** (67.5 for the average tenant), so `expiresAt` matters. A one-time passcode with a
   10-minute expiry ends as `EXPIRED` rather than arriving uselessly late, and the drain serves
   `TRANSACTIONAL` and `INFORMATIONAL` before `MARKETING`.
 - **Recovery is not a thundering herd.** The breaker probes one request at a time, and the limiter
