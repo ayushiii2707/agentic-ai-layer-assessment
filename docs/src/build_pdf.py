@@ -97,6 +97,17 @@ def appendix() -> str:
         parts.append(f'<div class="example"><p class="caption">contracts/examples/{name}</p>'
                      f'<pre>{html.escape(body)}</pre></div>')
     parts.append("</div></section>")
+    parts.append('<section class="appendix"><h2>Appendix C · State and behaviour</h2>'
+                 + figure("delivery-states", "C1 · Delivery states of one event (ADR-0003)")
+                 + figure("customer-states", "C2 · Customer and tenant state (ADR-0002, 0004, 0005)") + "</section>")
+    parts.append('<section class="appendix">'
+                 + figure("backlog-burst", "C3 · Burst, from the reference model: the backlog waits in Kafka")
+                 + figure("backlog-outage", "C4 · Outage, from the reference model: nothing fails, all drains") + "</section>")
+    proposal = json.dumps(json.loads((ROOT / "contracts" / "assistant" / "examples" / "proposal.cohort-fix.json").read_text()), indent=2)
+    parts.append('<section class="appendix"><h2>Appendix D · Remediation assistant</h2>'
+                 + figure("assistant-loop", "D1 · One cohort: propose, verify, a second person approves (ADR-0006)")
+                 + '<div class="example"><p class="caption">D2 · contracts/assistant/examples/proposal.cohort-fix.json</p>'
+                 + f'<pre>{html.escape(proposal)}</pre></div></section>')
     return "".join(parts)
 
 
