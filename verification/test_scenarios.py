@@ -32,7 +32,7 @@ def background(n, start_ms, rate_per_s, tenants=20, prefix="B"):
 
 
 class Base(unittest.TestCase):
-    def assert_invariants(self, sim: Sim, published):
+    def assert_invariants(self, sim: Sim, published, settled=True):
         sent_ids = Counter((eid, rev) for log in sim.provider.sent.values() for _, eid, rev in log)
         self.assertFalse([k for k, c in sent_ids.items() if c > 1], "I2: duplicate delivery")
         for cust, log in sim.provider.sent.items():
@@ -44,7 +44,11 @@ class Base(unittest.TestCase):
         held = {(e["id"], e["revision"]) for p in sim.keys.parked.values() for e in p.held}
         held |= {(e["id"], e["revision"]) for q in sim.quarantined.values() for e in q.held}
         missing = [k for e in published if (k := (e["id"], e["revision"])) not in terminal and k not in held]
-        self.assertFalse(missing, "I4: events with no terminal result")
+        if settled:                                          # mid-run, events may still be in flight
+            self.assertFalse(missing, "I4: events with no terminal result")
+        for cust, parked in sim.keys.parked.items():          # I5: nothing overtakes a blocking event
+            later = [seq for seq, _, _ in sim.provider.sent.get(cust, []) if seq > parked.blocking["sequence"]]
+            self.assertFalse(later, f"I5: {cust} sent past its blocking event")
 
 
 class MandatoryScenario(Base):
