@@ -274,6 +274,34 @@ class TenantWideFault(Base):
         self.assert_invariants(s, bad + healthy)
 
 
+class CohortFix(Base):
+    """A CRM release drops `clinicName` for one tenant: 40 customers park, fixed as one cohort."""
+
+    def test_cohort_fix_needs_two_people_and_releases_in_order(self):
+        s = Sim(Config(quarantine_customers=1_000))        # isolate the cohort path from quarantine
+        missing = {"firstName": "Asha", "appointmentTime": "2026-12-09T10:30:00Z"}
+        evs = []
+        for i in range(40):
+            evs.append(event(f"P{i}a", "T-7", f"P-cust-{i}", 1, i * 10, template=APPT, params=missing))
+            evs.append(event(f"P{i}b", "T-7", f"P-cust-{i}", 2, 1_000 + i * 10, template=APPT, params=FULL))
+        # P-odd also lacks appointmentTime, so the shared patch cannot fix it: it must stay parked.
+        evs.append(event("P-odd", "T-7", "P-cust-odd", 1, 0, template=APPT, params={"firstName": "Asha"}))
+        s.publish(evs)
+        s.run(10_000)
+        cohort = sorted(c for c in s.keys.parked if c.startswith("P-cust-"))
+        self.assertEqual(len(cohort), 41)
+        with self.assertRaises(PermissionError):
+            s.operator_resolve_cohort(cohort, {"clinicName": "Leeds"}, "ana", "ana", "same person")
+        released, failed = s.operator_resolve_cohort(cohort, {"clinicName": "Leeds"}, "ana", "ben",
+                                                     "CRM release 4.2 dropped clinicName; single clinic")
+        self.assertEqual((len(released), failed), (40, ["P-cust-odd"]), "one bad customer does not stop the rest")
+        s.run(s.now + 30_000)
+        for i in range(40):
+            self.assertEqual([q for q, _, _ in s.provider.sent[f"P-cust-{i}"]], [1, 2])
+        self.assertIn("P-cust-odd", s.keys.parked)
+        self.assert_invariants(s, evs)
+
+
 class LostResponses(Base):
     """Calls time out, then an outage outlasts the provider's idempotency window (A3)."""
 

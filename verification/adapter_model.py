@@ -697,6 +697,22 @@ class Sim:
                                   "justification": justification, "time": self.now})
         self._release(customer, [fixed] + parked.held)
 
+    def operator_resolve_cohort(self, customers, parameters_patch, requested_by, approved_by, justification):
+        """Cohort FIX (ADR-0006): four-eyes, membership pinned, each customer validated on its own."""
+        if approved_by == requested_by:
+            raise PermissionError("a cohort needs a second person to approve")
+        released, failed = [], []
+        for customer in customers:
+            try:
+                self.operator_fix(customer, parameters_patch, approved_by, justification)
+                released.append(customer)
+            except ValueError:
+                failed.append(customer)                      # stays parked; the rest continue
+        self.ledger.audit.append({"action": "COHORT_FIX", "customers": len(customers), "released": len(released),
+                                  "failed": len(failed), "requestedBy": requested_by,
+                                  "approvedBy": approved_by, "time": self.now})
+        return released, failed
+
     def _release(self, customer, envs):
         # One transaction: PARKED -> DEFERRED(count) + outbox release rows; CDC publishes them
         # to the deferred lane in sequence order. Later events follow while count > 0.

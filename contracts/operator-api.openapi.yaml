@@ -15,6 +15,7 @@ security:
 
 tags:
   - name: parked
+  - name: cohorts
   - name: events
   - name: replays
 
@@ -108,6 +109,78 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
       x-required-role: adapter.operator
 
+  /v1/tenants/{tenantId}/cohorts:
+    get:
+      tags: [cohorts]
+      operationId: listCohorts
+      summary: Parked customers grouped by root cause (same reason code, field names and template version), with counts.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+      responses:
+        '200':
+          description: Open cohorts, largest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Cohort' }
+      x-required-role: adapter.viewer
+
+  /v1/tenants/{tenantId}/cohorts/{cohortId}:resolve:
+    post:
+      tags: [cohorts]
+      operationId: requestCohortResolution
+      summary: Request one action for every customer in a cohort. Nothing changes until a second person approves.
+      description: The membership is pinned when the request is made, so customers that park later with the same cause join a new cohort instead of being swept in unreviewed.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/cohortId'
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CohortResolutionRequest' }
+      responses:
+        '202':
+          description: Recorded as PENDING_APPROVAL.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CohortResolution' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Invalid' }
+      x-required-role: adapter.operator
+
+  /v1/tenants/{tenantId}/cohorts/{cohortId}/resolutions/{resolutionId}:approve:
+    post:
+      tags: [cohorts]
+      operationId: approveCohortResolution
+      summary: Second-person approval. Executes the action customer by customer, each in its own release transaction and in sequence order.
+      description: A FIX is validated per customer; a customer whose corrected event still fails stays parked and is counted in failedCustomers, without stopping the others.
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+        - $ref: '#/components/parameters/cohortId'
+        - { name: resolutionId, in: path, required: true, schema: { type: string } }
+        - $ref: '#/components/parameters/idempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Justification' }
+      responses:
+        '202':
+          description: Executed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CohortResolution' }
+        '403':
+          description: Approver is the requester, or lacks adapter.approver.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '409': { $ref: '#/components/responses/Conflict' }
+      x-required-role: adapter.approver
+
   /v1/tenants/{tenantId}/events/{eventId}:
     get:
       tags: [events]
@@ -183,6 +256,12 @@ components:
       required: true
       description: Customer id or its HMAC token, as shown in logs and dashboards.
       schema: { type: string, maxLength: 64 }
+    cohortId:
+      name: cohortId
+      in: path
+      required: true
+      description: Deterministic hash of tenant, reason code, sorted field names and template version.
+      schema: { type: string, maxLength: 64 }
     idempotencyKey:
       { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
 
@@ -220,6 +299,48 @@ components:
       properties:
         justification: { type: string, minLength: 10, maxLength: 500 }
         ticket: { type: string, pattern: '^[A-Z]+-[0-9]+$' }
+
+    Cohort:
+      type: object
+      required: [cohortId, reasonCode, fields, customers, oldestParkedAt]
+      properties:
+        cohortId: { type: string }
+        reasonCode: { type: string, pattern: '^[A-Z][A-Z0-9_]{2,63}$' }
+        fields: { type: array, items: { type: string, maxLength: 80 }, description: Field names only, never values. }
+        templateId: { type: string }
+        templateVersion: { type: integer }
+        customers: { type: integer, minimum: 1 }
+        heldEvents: { type: integer, minimum: 0 }
+        oldestParkedAt: { type: string, format: date-time }
+        proposalId: { type: string, description: The assistant's open proposal for this cohort, if any. }
+
+    CohortResolutionRequest:
+      allOf:
+        - $ref: '#/components/schemas/Justification'
+        - type: object
+          required: [action]
+          properties:
+            action: { type: string, enum: [FIX, SKIP, WAIT_FOR_UPSTREAM] }
+            proposalId: { type: string, description: Set when acting on a remediation-assistant proposal. }
+            parametersPatch:
+              description: FIX only. RFC 7396 merge patch applied to every customer's blocking event, so only values that are the same for the whole cohort (valueSource TEMPLATE_DEFAULT). Per-customer values come from the CRM (CRM_REPUBLISH).
+              type: object
+            discardHeld: { type: boolean, default: false, description: SKIP only. }
+
+    CohortResolution:
+      type: object
+      required: [resolutionId, cohortId, action, status, customers, requestedBy]
+      properties:
+        resolutionId: { type: string }
+        cohortId: { type: string }
+        action: { type: string, enum: [FIX, SKIP, WAIT_FOR_UPSTREAM] }
+        status: { type: string, enum: [PENDING_APPROVAL, EXECUTED, REJECTED] }
+        customers: { type: integer, minimum: 1, description: Pinned when requested. }
+        releasedCustomers: { type: integer, minimum: 0 }
+        failedCustomers: { type: integer, minimum: 0 }
+        requestedBy: { type: string }
+        approvedBy: { type: string }
+        auditId: { type: string }
 
     SkipRequest:
       allOf:

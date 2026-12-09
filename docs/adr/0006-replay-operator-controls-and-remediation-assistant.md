@@ -22,6 +22,8 @@ newer, or flood the provider during recovery.
 |----------|-------|-------------|
 | `GET /v1/tenants/{tenantId}/parked` | parked customers of a tenant | grouped by reason, with blast radius |
 | `POST /v1/tenants/{tenantId}/quarantine:lift` | a quarantined tenant (ADR-0002) | justification required; releases held events in order through the deferred lane |
+| `GET /v1/tenants/{tenantId}/cohorts` | parked customers grouped by root cause | counts only; field names, never values |
+| `POST …/cohorts/{cohortId}:resolve`, then `…/resolutions/{resolutionId}:approve` | every customer in one cohort: `FIX` with one shared patch, `SKIP`, or `WAIT_FOR_UPSTREAM` | membership pinned at request; executes only after a **second person** approves; each customer released in its own transaction, in `sequence` order; per-customer failures stay parked and are counted |
 | `GET /v1/tenants/{tenantId}/events/{eventId}` | one event | answers "what happened to event X?": every revision, transition, attempt and the trace id; redacted |
 | `POST /v1/tenants/{tenantId}/parked/{customerRef}:skip` | release without the blocking event | justification required; optional `discardHeld` ends held events as `SKIPPED` instead |
 | `POST /v1/tenants/{tenantId}/parked/{customerRef}:fix` | supersede the blocking event with a corrected revision, then release | validated before anything changes; an invalid fix returns `422` |
@@ -82,7 +84,7 @@ of scope and unchanged.
 | 3. Reason | LLM gateway | One structured-output call per cohort, constrained to the proposal schema. |
 | 4. Verify | deterministic code | The cohort size is recounted in SQL. A `FIX` is checked against the template registry: the named fields must be exactly the missing required ones. A `SKIP` lists the held events that would be released. A proposal that fails is shown as `ESCALATE_TO_CRM_TEAM` with the failure attached, never as one-click. |
 | 5. Decide | human | Approve, edit or reject in the console. Below 0.7 confidence the proposal is shown as advice only, with no approve button. |
-| 6. Act | operator API | The approval calls `skip` or `fix` with the operator's identity, so RBAC, four-eyes and audit apply exactly as for a manual action. |
+| 6. Act | operator API | Accepting a proposal files a cohort resolution with the operator's identity and the `proposalId`; a second person approves it. RBAC, four-eyes and audit apply exactly as for a manual action. |
 
 **Authority:** none. The assistant has **no write tools**. A proposal becomes an *approval
 request* in the operator console. The operator approves, edits or rejects it, and only the
@@ -90,7 +92,9 @@ approval invokes the API above. Both the proposal and the decision are written t
 log.
 
 **Batching:** it groups parked customers that share a root cause. One approved proposal can
-resolve a whole cohort, still in per-customer `sequence` order.
+resolve a whole cohort through the cohort endpoints, still in per-customer `sequence` order. A
+cohort `FIX` can only apply a value that is the same for every customer; values that differ per
+customer come from the CRM's corrections (ADR-0002), never from a person or the model.
 
 **Safety against its inputs.** Everything the model reads comes from CRM or template data, which
 an attacker could shape. So the model never sees parameter values or contact points; template
