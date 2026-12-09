@@ -53,8 +53,8 @@
 <text x="830" y="503" text-anchor="middle" font-size="10.5" fill="#30343c">stale · operator skip</text>
 <rect x="179.2" y="225.8" width="150.3" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
 <text x="254.4" y="237.8" text-anchor="middle" font-size="10.5" fill="#2b2f38">valid · consent · token</text>
-<rect x="522.0" y="107.0" width="247.9" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
-<text x="646.0" y="119.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">429 / 5xx / timeout: back off, same key</text>
+<rect x="356.1" y="77.0" width="247.9" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
+<text x="480.0" y="89.0" text-anchor="middle" font-size="10.5" fill="#2b2f38">429 / 5xx / timeout: back off, same key</text>
 <rect x="623.9" y="113.8" width="28.3" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>
 <text x="638.0" y="125.8" text-anchor="middle" font-size="10.5" fill="#2b2f38">2xx</text>
 <rect x="605.5" y="156.3" width="64.9" height="16" rx="4" fill="#ffffff" fill-opacity="0.92"/>

@@ -27,7 +27,7 @@ DELIVERY = StateDiagram(
     ),
     edges=(
         Edge("RECEIVED", "SENDING", "valid · consent · token", 0.45),
-        Edge("SENDING", "SENDING", "429 / 5xx / timeout: back off, same key"),
+        Edge("SENDING", "SENDING", "429 / 5xx / timeout: back off, same key", dy=-8),
         Edge("SENDING", "ACCEPTED", "2xx", 0.55, "ok"),
         Edge("SENDING", "REJECTED", "400 / 422", 0.55, "bad"),
         Edge("SENDING", "FAILED", "attempts exhausted · OUTCOME_UNKNOWN", 0.42, "bad"),

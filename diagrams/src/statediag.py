@@ -103,7 +103,10 @@ def to_svg(d: StateDiagram) -> str:
             x0, y0 = a.x + W / 2 - 30, a.y - H / 2
             o.append(f'<path d="M{x0},{y0} C{x0 + 10},{y0 - 46} {x0 + 60},{y0 - 46} {x0 + 30},{y0 + 2}" '
                      f'fill="none" stroke="{stroke}" stroke-width="1.6" marker-end="url(#a-{e.tone})"/>')
-            labels.append((x0 + 62 + 3.05 * len(e.label), y0 - 22, e.label))   # beside the loop
+            if e.dy:                                   # above the loop, when there is room
+                labels.append((x0 + 15, y0 - 44 + e.dy, e.label))
+            else:                                      # beside it otherwise
+                labels.append((x0 + 62 + 3.05 * len(e.label), y0 - 22, e.label))
             continue
         x1, y1 = _clip(a.x, a.y, b.x, b.y)
         x2, y2 = _clip(b.x, b.y, a.x, a.y)
