@@ -5,8 +5,9 @@
 | [`schemas/contact-requested.v1.schema.json`](schemas/contact-requested.v1.schema.json) | Input envelope published by the CRM |
 | [`schemas/delivery-result.v1.schema.json`](schemas/delivery-result.v1.schema.json) | Result event published by the adapter |
 | [`asyncapi.yaml`](asyncapi.yaml) | AsyncAPI 3.0: topics, keys, partitions, retention, security, operations |
-| [`operator-api.openapi.yaml`](operator-api.openapi.yaml) | OpenAPI 3.1: parked-customer and replay controls (RBAC, four-eyes) |
+| [`operator-api.openapi.yaml`](operator-api.openapi.yaml) | OpenAPI 3.1: parked-customer, cohort, quarantine and replay controls (RBAC, four-eyes) |
 | [`examples/`](examples) | The mandatory C123 scenario as real events (E1, poison E2, E3, fixed E2 rev 1) |
+| [`assistant/`](assistant/README.md) | The remediation assistant's prompt, read-only tool schemas, example proposal and evaluation set |
 | [`tests/`](tests/test_contracts.py) | Contract tests (`make test-contracts`) |
 
 Schemas use **JSON Schema draft-07**, the dialect AsyncAPI 3.0 supports natively, so the same

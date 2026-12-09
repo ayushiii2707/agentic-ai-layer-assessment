@@ -91,6 +91,23 @@ request* in the operator console. The operator approves, edits or rejects it, an
 approval invokes the API above. Both the proposal and the decision are written to the audit
 log.
 
+**Its contract is in files, not prose** ([`contracts/assistant/`](../../contracts/assistant/README.md)):
+the prompt, the four tool schemas, an example proposal and an evaluation set. The verifier's checks
+are executable ([`remediation_verifier.py`](../../verification/remediation_verifier.py)):
+
+| Check | Refuses a proposal that |
+|-------|-------------------------|
+| V1 | does not match the `RemediationProposal` schema |
+| V2 | states a cohort size different from an independent SQL recount |
+| V3 | names fields other than exactly the missing required ones, or attaches a fix to another action |
+| V4 | asks for a value source the API cannot execute: operator input for more than one customer, or a template default that does not exist |
+| V5 | contains anything value-shaped: an e-mail address, a phone number, a long digit run |
+| V6 | takes an action not allowed for the reason code (`TENANT_MISMATCH` may only be escalated) |
+| V7 | is under 0.7 confidence: shown as advice, with no approve button |
+
+Every proposal and decision is audited with the actor `assistant:<promptVersion>` beside the
+human approvers, so its share of each resolution is visible.
+
 **Batching:** it groups parked customers that share a root cause. One approved proposal can
 resolve a whole cohort through the cohort endpoints, still in per-customer `sequence` order. A
 cohort `FIX` can only apply a value that is the same for every customer; values that differ per
@@ -112,7 +129,9 @@ the verifier or the human rejects.
 - *In production:* acceptance rate, edit rate, time from park to resolution, and proposals that
   failed verification, per model and prompt version. A drop in acceptance or a rise in
   verification failures alerts, and a kill switch reverts to the manual console.
-- *Cost bound:* one call per cohort, with a daily call budget per tenant.
+- *Thresholds and cost bound:* in [`contracts/assistant/`](../../contracts/assistant/README.md#acceptance-thresholds):
+  85 % action agreement before launch, a kill switch on 20 % daily verification failures or
+  acceptance under 50 % for a week, one call per cohort and at most 200 per tenant per day.
 
 **Self-regulating control loops** (no LLM): the GCRA limiter, AIMD concurrency, the circuit
 breaker, pause/resume and the deferred-lane redirect adjust the system without humans. The

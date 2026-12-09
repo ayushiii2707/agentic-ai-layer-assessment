@@ -8,6 +8,7 @@ read in one sitting. Its job is to turn the design's claims into checks that pas
 |------|----------|
 | [`adapter_model.py`](adapter_model.py) | Broker, partition worker (stages 1–8), ledger and outbox, customer state, GCRA limiter, circuit breaker, provider stub |
 | [`test_scenarios.py`](test_scenarios.py) | One test class per claim |
+| [`remediation_verifier.py`](remediation_verifier.py), [`test_remediation.py`](test_remediation.py) | The assistant's deterministic verifier (V1 to V7) and the run over its evaluation set |
 | [`capacity.py`](capacity.py), [`test_capacity.py`](test_capacity.py) | Every figure in [`../docs/capacity.md`](../docs/capacity.md), computed; the test fails if the document and the code disagree |
 
 Each class in the model maps to a box in [`../diagrams/component.svg`](../diagrams/component.svg)
