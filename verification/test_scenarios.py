@@ -74,6 +74,10 @@ class MandatoryScenario(Base):
         self.assertEqual(s.metrics["validation_failed"], 1, "redelivered E2 is deduplicated, not re-validated")
         self.assertIn("C123", s.keys.parked)
         self.assertEqual(s.dlq[0]["reason"], "TEMPLATE_PARAM_MISSING")
+        # adapter_park_age_seconds: the "parked over 24 h" alert (ADR-0002) reads this age
+        parked_at = s.keys.parked["C123"].since
+        self.assertEqual(s.sample()["oldest_park_age_s"], (s.now - parked_at) / 1000)
+        self.assertGreater(s.sample()["oldest_park_age_s"], 0, "C123 has waited since E2 failed")
 
     def test_e3_held_behind_e2_not_sent(self):
         s = self.sim

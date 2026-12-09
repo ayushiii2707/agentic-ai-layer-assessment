@@ -770,6 +770,7 @@ class Sim:
             "in_memory": sum(w.buffered for w in self.workers),
             "breakers_open": sum(1 for t in self.tenants if self.breaker.state[t] != "CLOSED"),
             "parked": len(self.keys.parked),
+            "oldest_park_age_s": max((self.now - p.since for p in self.keys.parked.values()), default=0) / 1000,
             "accepted": self.metrics["accepted"],
             "http_429": self.metrics["http_429"],
             "throttle_waits": self.metrics["throttle_waits"],
